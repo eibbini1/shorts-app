@@ -87,7 +87,9 @@
     "review:video:mac": "python3 scripts/record-editorial-review.py",
     "cartoon:truffle:mac": "bash scripts/render-truffle-cartoon.sh",
     "studio": "node scripts/studio-server.mjs",
-    "studio:build": "cd studio && npm install --userconfig /dev/null --registry=https://registry.npmjs.org/ && npm run build"
+    "studio:build": "cd studio && npm install --userconfig /dev/null --registry=https://registry.npmjs.org/ && npm run build",
+    "shorts": "node scripts/shorts.mjs",
+    "shorts:test": "node --test scripts/shorts.test.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
