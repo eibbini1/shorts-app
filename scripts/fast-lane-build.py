@@ -63,6 +63,8 @@ def main():
     a.add_argument("--music", help="a licensed local track you supply; licence is YOUR responsibility")
     a.add_argument("--music-db", type=float, default=-20.0, help="music gain in dB under the recordings")
     a.add_argument("--music-start", type=float, default=0.0)
+    a.add_argument("--asmr", action="store_true",
+                   help="quiet, clean mix: denoise + band-limit each recording, room tone far down, no loudness boost")
     a = a.parse_args()
     clips = sorted(str(p) for p in Path(a.clips).glob("*.mp4"))
     if len(clips) < 3:
@@ -98,26 +100,28 @@ def main():
     fc.append("[cat]" + (",".join(draw) if draw else "null") + "[vout]")
     inputs = [x for c in clips for x in ("-i", c)]
     fo = foley(a.scenario)
+    clean = ",highpass=f=70,lowpass=f=13000,afftdn=nf=-30" if a.asmr else ""
+    room_k, siz_k = (0.3, 0.9) if a.asmr else (1.0, 1.0)
     amap = []
     k = n
     labels = []
     if fo.get("room"):
         s = fo["room"]
         inputs += ["-ss", str(s.get("offsetSeconds", 0)), "-t", f"{total+1}", "-i", str(ROOT / s["file"])]
-        fc.append(f"[{k}:a]volume={s.get('gain',0.45)},afade=t=in:d=1,afade=t=out:st={total-2:.2f}:d=2[amb]")
+        fc.append(f"[{k}:a]volume={s.get('gain',0.45)*room_k:.3f}{clean},afade=t=in:d=1,afade=t=out:st={total-2:.2f}:d=2[amb]")
         labels.append("[amb]"); k += 1
     if fo.get("sizzle"):
         s = fo["sizzle"]
         span = min(starts[min(5, n - 1)] , total - 4) - starts[1]
         inputs += ["-stream_loop", "3", "-i", str(ROOT / s["file"])]
-        fc.append(f"[{k}:a]atrim=0:{span:.2f},volume={s.get('gain',0.65)},adelay={int(starts[1]*1000)}|{int(starts[1]*1000)},"
+        fc.append(f"[{k}:a]atrim=0:{span:.2f},volume={s.get('gain',0.65)*siz_k:.3f}{clean},adelay={int(starts[1]*1000)}|{int(starts[1]*1000)},"
                   f"afade=t=in:d=0.8,afade=t=out:st={span-3:.2f}:d=3[siz]")
         labels.append("[siz]"); k += 1
     if fo.get("clink"):
         s = fo["clink"]
         t = int(starts[n - 1] * 1000)
         inputs += ["-i", str(ROOT / s["file"])]
-        fc.append(f"[{k}:a]volume={s.get('gain',0.5)},adelay={t}|{t}[clk]")
+        fc.append(f"[{k}:a]volume={s.get('gain',0.5)}{clean},adelay={t}|{t}[clk]")
         labels.append("[clk]"); k += 1
     if a.music:
         if not Path(a.music).expanduser().is_file():
@@ -127,7 +131,7 @@ def main():
         labels.append("[mus]"); k += 1
     if labels:
         fc.append("".join(labels) + f"amix=inputs={len(labels)}:normalize=0:duration=first,atrim=0:{total:.2f},"
-                  "loudnorm=I=-16:TP=-1.5:LRA=11[aout]")
+                  + ("loudnorm=I=-20:TP=-2:LRA=7[aout]" if a.asmr else "loudnorm=I=-16:TP=-1.5:LRA=11[aout]"))
         amap = ["-map", "[aout]", "-c:a", "aac", "-b:a", "160k"]
     cmd = ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(fc), "-map", "[vout]", *amap,
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-t", f"{total:.2f}", a.out]
