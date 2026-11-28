@@ -63,6 +63,8 @@ def main():
     a.add_argument("--music", help="a licensed local track you supply; licence is YOUR responsibility")
     a.add_argument("--music-db", type=float, default=-20.0, help="music gain in dB under the recordings")
     a.add_argument("--music-start", type=float, default=0.0)
+    a.add_argument("--cue", action="append", default=[], metavar="FILE@START[:LEN[:GAIN]]",
+                   help="extra recorded cue from assets/foley/** at film second START; repeatable")
     a.add_argument("--asmr", action="store_true",
                    help="quiet, clean mix: denoise + band-limit each recording, room tone far down, no loudness boost")
     a = a.parse_args()
@@ -123,6 +125,19 @@ def main():
         inputs += ["-i", str(ROOT / s["file"])]
         fc.append(f"[{k}:a]volume={s.get('gain',0.5)}{clean},adelay={t}|{t}[clk]")
         labels.append("[clk]"); k += 1
+    for j, spec in enumerate(a.cue):
+        fpart, _, rest = spec.partition("@")
+        bits = rest.split(":")
+        fpath = (ROOT / fpart).resolve()
+        if not str(fpath).startswith(str(ROOT / "assets" / "foley")) or not fpath.is_file():
+            sys.exit(f"--cue file must exist under assets/foley/: {fpart}")
+        t0 = float(bits[0]); ln = float(bits[1]) if len(bits) > 1 and bits[1] else 1.5
+        gain = float(bits[2]) if len(bits) > 2 and bits[2] else 0.5
+        ms = int(t0 * 1000)
+        inputs += ["-i", str(fpath)]
+        fc.append(f"[{k}:a]atrim=0:{ln},volume={gain}{clean},afade=t=in:d=0.05,afade=t=out:st={max(ln-0.25,0):.2f}:d=0.25,"
+                  f"adelay={ms}|{ms}[cue{j}]")
+        labels.append(f"[cue{j}]"); k += 1
     if a.music:
         if not Path(a.music).expanduser().is_file():
             sys.exit(f"music file not found: {a.music}")
