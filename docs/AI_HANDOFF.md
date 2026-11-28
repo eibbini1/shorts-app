@@ -1389,3 +1389,23 @@ Findings worth knowing:
 - Job gate is admission-only at job level. It does not give per-clip scheduling; that still needs the in-process engine path.
 
 Not done / PLANNED: wire `ScenarioDagRunner` + `ClipFairScheduler` into a live path; concrete hosted adapter; produce `ClipVerdict` rows from review decisions; attach Story Bible to `ScenarioV1`; concurrency benchmark (needs approved spend). No paid call, install, push or commit was made.
+
+### 2026-11-28 21:50 — Claude: live-integration slice 2 + fast lane (branch feat/motion-router-live-integration)
+
+Assistant: Claude. Base commit b2626f9 plus this commit. Working tree still has the owner's modified `rice-pancake-…local-scenario.json` and untracked drafts/benchmarks (not mine, not committed). Not pushed.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| LTX capability contract bug (live presets 384x640/704x1280 etc. were rejected) | VERIFIED fixed | `aspectTolerance: 0.08` on `LocalLtxMotionEngine`; MotionBootstrap test accepts all five live sizes, rejects square |
+| `LocalTakeReport` + `scripts/cost-report.mjs` (GPU-s per accepted second from takes.json) | VERIFIED (3 unit tests); one real session = 28.55 GPU-s per accepted video-second at standard preset | read-only CLI |
+| `storyBibleFromScenario` (Story Bible derived from `storyArc`) + `motion-route.mjs --scenario` | VERIFIED (tests + CLI on first-cold-night-10) | bible hash recorded, not in Python cache identity |
+| Router shadow route in Studio (`SHORTS_MOTION_ROUTER=1`, plan-only, `x.motionRoute`) | VERIFIED by `studio-motion-shadow.integration.test.mjs` | no execution routed yet |
+| Fast lane: `scripts/clip-library-index.py` + `montage-footage.py` | VERIFIED: built a 30 s 720x1280 video from 9 cached clips in 6.6 s, no GPU/retrials; picture checked via contact sheet | clips were newest-per-shot (no takes.json for that session), NOT review-verified |
+| Fast-lane sound | IMPLEMENTED: ffmpeg mix of three declared public-domain/CC0 recordings (kitchen ambience, beef frying, cutlery); `add-sfx.py` correctly refused (recordings-only gate, missing scrape/crunch/slice recordings) | mean -22.4 dB, peak -1.3 dB; not listened to by me |
+| Full local generation of a 30 s video | BLOCKED/FAILED: Gemma draft stage returned malformed JSON, then planning timeout; not retried. Mac showed swap 15→21 GB and ~1%/min battery drain | sampler CSV under storage/benchmarks/live-run-20261128 |
+
+Full verification at this state: vitest 56 files / 269 pass; `tsc --noEmit` and `npm run lint` clean; Studio node suite 49/49; Python test files 54 (+ `test_clip_library_index.py`, 4 tests) 0 failures.
+
+Findings: ScenarioV1 bridge computes 121 frames from seconds while live clips are fixed at 97 frames; Agnes free tier ToS: data may train models, commercial use not explicitly granted (no key created). Pexels licence page not read (fetch needed approval); no Pexels use yet.
+
+NEXT: owner decides push scope (757ce7e, bbf881d to PR #42); plug Mac in and run one 30 s generation from a tracked draft (e.g. cinnamon-ribbon-nov2026) with measurements; Pexels licence fetch + free key if stock B-roll wanted; Codex review of job gate/scheduler concurrency.

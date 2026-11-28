@@ -8,6 +8,8 @@ export interface MotionBootstrapOptions {
   cwd?: string;
   /** Extra engines (hosted adapters) with their routing policies; added after the local engine. */
   extra?: readonly { engine: MotionEngine; policy: EnginePolicy }[];
+  /** Shadow/plan-only use: model directories are never read, so placeholders are accepted. */
+  planOnly?: boolean;
 }
 
 /** Feature flag: the typed router is off unless SHORTS_MOTION_ROUTER=1. The live render path never depends on it. */
@@ -22,8 +24,8 @@ export function motionRouterEnabled(env: Readonly<Record<string, string | undefi
 export function createMotionRouter(options: MotionBootstrapOptions = {}): MotionRouter | null {
   const env = options.env ?? process.env;
   if (!motionRouterEnabled(env)) return null;
-  const modelDir = env.SHORTS_LTX_MODEL_DIR?.trim();
-  const gemmaDir = env.SHORTS_LTX_GEMMA_DIR?.trim();
+  const modelDir = env.SHORTS_LTX_MODEL_DIR?.trim() || (options.planOnly ? '/plan-only/ltx' : undefined);
+  const gemmaDir = env.SHORTS_LTX_GEMMA_DIR?.trim() || (options.planOnly ? '/plan-only/gemma' : undefined);
   if (!modelDir || !gemmaDir) {
     throw new ConfigError('SHORTS_MOTION_ROUTER=1 requires SHORTS_LTX_MODEL_DIR and SHORTS_LTX_GEMMA_DIR.');
   }

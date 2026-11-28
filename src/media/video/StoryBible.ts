@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { MotionConditioningAsset, MotionEngineCapabilities } from './MotionEngine.js';
+import type { ScenarioV1 } from './ScenarioV1.js';
 
 export const STORY_BIBLE_V1_VERSION = 1 as const;
 
@@ -11,7 +12,7 @@ export const StoryBibleCharacterSchema = z.object({
   id: z.string().trim().min(1).max(64),
   name: line,
   /** Fixed visual description reused verbatim in every shot prompt. */
-  appearance: line,
+  appearance: z.string().trim().min(1).max(1000),
   /** Approved reference still; only used when an engine declares reference_image support. */
   referenceUri: z.string().trim().min(1).optional(),
   referenceSha256: sha256.optional(),
@@ -89,4 +90,28 @@ export function planReferenceReuse(bible: StoryBibleV1, capabilities: MotionEngi
     else plan.referencesDropped.push({ characterId: character.id, reason: `${capabilities.engineId} does not declare reference_image` });
   }
   return plan;
+}
+
+/**
+ * Derives the v1 contract from what the live pipeline already writes (storyArc.protagonist / visualBible), so there is
+ * one source of truth. Returns null for scenarios without a story arc (e.g. template or food scenarios).
+ * The hash is recorded for manifests and cross-provider comparison; it is intentionally not part of the Python clip
+ * cache identity, because that would invalidate every cached clip and the visual bible already feeds the prompt hash.
+ */
+export function storyBibleFromScenario(
+  scenario: ScenarioV1,
+  canonicalFirstFrame: { uri: string; sha256: string },
+): StoryBibleV1 | null {
+  const arc = (scenario as { storyArc?: { protagonist?: unknown; visualBible?: unknown } }).storyArc;
+  const protagonist = typeof arc?.protagonist === 'string' ? arc.protagonist.trim() : '';
+  const visualBible = typeof arc?.visualBible === 'string' ? arc.visualBible.trim() : '';
+  if (!protagonist || !visualBible) return null;
+  const slug = protagonist.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'protagonist';
+  return parseStoryBibleV1({
+    version: STORY_BIBLE_V1_VERSION,
+    id: slug,
+    style: (scenario.style ?? scenario.settings.look ?? 'unspecified').slice(0, 500) || 'unspecified',
+    characters: [{ id: slug, name: protagonist.slice(0, 500), appearance: visualBible }],
+    canonicalFirstFrame,
+  });
 }

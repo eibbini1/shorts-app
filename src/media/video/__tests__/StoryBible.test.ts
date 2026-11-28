@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_LTX_CAPABILITIES } from '../LocalLtxMotionEngine.js';
 import type { MotionEngineCapabilities } from '../MotionEngine.js';
-import { identityPromptPrefix, parseStoryBibleV1, planReferenceReuse, storyBibleHash } from '../StoryBible.js';
+import { readFileSync } from 'node:fs';
+import { identityPromptPrefix, parseStoryBibleV1, planReferenceReuse, storyBibleFromScenario, storyBibleHash } from '../StoryBible.js';
+import { parseScenarioV1 } from '../ScenarioV1.js';
 
 const SHA = 'a'.repeat(64);
 const BIBLE = {
@@ -41,5 +43,23 @@ describe('StoryBible v1', () => {
     const hosted = planReferenceReuse(bible, withRefs);
     expect(hosted.referencesUsable).toEqual(['crumb']);
     expect(hosted.referencesDropped).toEqual([]);
+  });
+
+  it('derives the contract from a real scenario draft and is stable across runs', () => {
+    const raw = JSON.parse(readFileSync('drafts/generated/first-cold-night-10.local-scenario.json', 'utf8'));
+    const scenario = parseScenarioV1(raw);
+    const frame = { uri: 'stills/shot-00.png', sha256: 'c'.repeat(64) };
+    const bible = storyBibleFromScenario(scenario, frame);
+    expect(bible).not.toBeNull();
+    expect(bible!.characters[0]!.appearance).toBe(raw.storyArc.visualBible.trim());
+    expect(storyBibleHash(storyBibleFromScenario(scenario, frame)!)).toBe(storyBibleHash(bible!));
+    expect(storyBibleHash(storyBibleFromScenario(scenario, { ...frame, sha256: 'd'.repeat(64) })!)).not.toBe(storyBibleHash(bible!));
+  });
+
+  it('returns null when a scenario has no story arc', () => {
+    const raw = JSON.parse(readFileSync('drafts/generated/first-cold-night-10.local-scenario.json', 'utf8'));
+    delete raw.storyArc;
+    const scenario = parseScenarioV1(raw);
+    expect(storyBibleFromScenario(scenario, { uri: 'a', sha256: 'e'.repeat(64) })).toBeNull();
   });
 });

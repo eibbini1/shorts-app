@@ -18,6 +18,11 @@ describe('MotionBootstrap', () => {
     expect(() => createMotionRouter({ env: { SHORTS_MOTION_ROUTER: '1' } })).toThrow(/SHORTS_LTX_MODEL_DIR/);
   });
 
+  it('accepts placeholder model directories in plan-only mode', () => {
+    const router = createMotionRouter({ env: { SHORTS_MOTION_ROUTER: '1' }, planOnly: true });
+    expect(router!.plan(REQUEST, { allowedPrivacy: ['local'] }).candidates).toEqual(['ltx-2.3-local']);
+  });
+
   it('plans a local-only route for a compatible request', () => {
     const router = createMotionRouter({ env: ENV });
     const plan = router!.plan(REQUEST, { allowedPrivacy: ['local'] });

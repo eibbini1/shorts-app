@@ -36,6 +36,36 @@ if (process.env.STUDIO_JOB_GATE === '1') {
   const slots = Number.parseInt(process.env.STUDIO_LOCAL_GPU_SLOTS || '1', 10);
   jobGate = new StudioJobGate({ localSlots: Number.isSafeInteger(slots) && slots > 0 ? slots : 1 });
 }
+// Shadow routing (SHORTS_MOTION_ROUTER=1): records which engine the typed router would pick for each render job.
+// Observability only; the render still runs through make-local-video.sh and every failure is captured as data.
+let motionShadow = null;
+if (process.env.SHORTS_MOTION_ROUTER === '1') {
+  try {
+    const { tsImport } = await import('tsx/esm/api');
+    const boot = await tsImport('../src/media/video/MotionBootstrap.ts', import.meta.url);
+    const scenarioV1 = await tsImport('../src/media/video/ScenarioV1.ts', import.meta.url);
+    const bible = await tsImport('../src/media/video/StoryBible.ts', import.meta.url);
+    const { LOCAL_LTX_CAPABILITIES } = await tsImport('../src/media/video/LocalLtxMotionEngine.ts', import.meta.url);
+    motionShadow = { router: boot.createMotionRouter({ planOnly: true }), caps: LOCAL_LTX_CAPABILITIES, ...scenarioV1, ...bible };
+  } catch (error) { console.error('Motion router shadow mode unavailable:', error.message); }
+}
+function recordShadowRoute(x) {
+  if (!motionShadow || x.kind !== 'render' || !x.scenario) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, x.scenario), 'utf8'));
+    raw.settings = { ...raw.settings, quality: x.options?.quality === 'high' ? 'high' : 'standard' };
+    const scenario = motionShadow.parseScenarioV1(raw);
+    const frame = { uri: 'shadow-first-frame', sha256: '0'.repeat(64) };
+    const request = motionShadow.scenarioShotToMotionRequest(scenario, 0, {
+      mode: 'i2v_first_frame', capabilities: motionShadow.caps, frameCount: 97,
+      conditioning: [{ kind: 'image', role: 'first-frame', uri: frame.uri, sha256: frame.sha256 }] });
+    const plan = motionShadow.router.plan(request, { allowedPrivacy: ['local'] });
+    const storyBible = motionShadow.storyBibleFromScenario(scenario, frame);
+    x.motionRoute = { at: new Date().toISOString(), candidates: plan.candidates, rejected: plan.rejected,
+      size: `${request.width}x${request.height}`, frames: request.frameCount,
+      storyBibleHash: storyBible ? motionShadow.storyBibleHash(storyBible) : null };
+  } catch (error) { x.motionRoute = { at: new Date().toISOString(), error: error.message }; }
+}
 const ideaService = createIdeaService({ root: ROOT });
 const ideaRefiner = createIdeaRefiner();
 const unattendedQueue = createUnattendedQueueStore({
@@ -84,7 +114,7 @@ const STEP_RULES = [
   [/final-file|qa\b|verified|contact sheet/i, 'Quality checks'],
 ];
 
-const snap = (x = job) => x && { id: x.id, user: x.user, name: x.name, prompt: x.prompt, options: x.options, createdAt: x.createdAt, updatedAt: x.updatedAt, kind: x.kind, status: x.status, startedAt: x.startedAt, unattendedRun: x.unattendedRun, steps: x.steps, lines: x.lines.slice(-200), events: (x.events || []).slice(-100), scenario: x.scenario, plan: x.plan, sequence: x.sequence || null, referenceFrames: x.referenceFrames || [], video: x.video, previousVideo: x.previousVideo, technicalQa: x.technicalQa, error: x.error, attempts: x.attempts || [], watchdog: x.watchdog || null };
+const snap = (x = job) => x && { id: x.id, user: x.user, name: x.name, prompt: x.prompt, options: x.options, createdAt: x.createdAt, updatedAt: x.updatedAt, kind: x.kind, status: x.status, startedAt: x.startedAt, unattendedRun: x.unattendedRun, steps: x.steps, lines: x.lines.slice(-200), events: (x.events || []).slice(-100), scenario: x.scenario, plan: x.plan, sequence: x.sequence || null, referenceFrames: x.referenceFrames || [], video: x.video, previousVideo: x.previousVideo, technicalQa: x.technicalQa, error: x.error, attempts: x.attempts || [], watchdog: x.watchdog || null, ...(x.motionRoute ? { motionRoute: x.motionRoute } : {}) };
 const persist = (x, touch = true) => {
   if (touch) x.updatedAt = Date.now();
   x.lastSave = Date.now();
@@ -314,6 +344,7 @@ function start(kind, args, extra = {}) {
     x.scenario = null;
   }
   job = x;
+  recordShadowRoute(x);
   if (jobGate) { x.gateStartedAt = Date.now(); jobGate.tryAcquire('local-gpu', x.id, String(x.user?.id ?? x.user ?? 'owner'), x.options?.unattended === true ? 'batch' : 'interactive'); }
   const reportFile = kind === 'sequence-motion' || (kind === 'render' && (extra.pinFrames || extra.trackTakes))
     ? path.join(SESS_DIR, `take-${crypto.randomUUID()}.report`) : null;
