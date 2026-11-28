@@ -27,6 +27,15 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Opt-in job gate (STUDIO_JOB_GATE=1). With the default single local slot it matches the existing one-job lock;
+// it adds tenant/lane GPU-second accounting and a separate hosted resource. Off by default.
+let jobGate = null;
+if (process.env.STUDIO_JOB_GATE === '1') {
+  const { tsImport } = await import('tsx/esm/api');
+  const { StudioJobGate } = await tsImport('../src/media/video/StudioJobGate.ts', import.meta.url);
+  const slots = Number.parseInt(process.env.STUDIO_LOCAL_GPU_SLOTS || '1', 10);
+  jobGate = new StudioJobGate({ localSlots: Number.isSafeInteger(slots) && slots > 0 ? slots : 1 });
+}
 const ideaService = createIdeaService({ root: ROOT });
 const ideaRefiner = createIdeaRefiner();
 const unattendedQueue = createUnattendedQueueStore({
@@ -196,7 +205,7 @@ function legacyBrief(session) {
   candidates.sort((a, b) => a.distance - b.distance);
   return candidates[0]?.answers || null;
 }
-const withOwnerQueue = (user, payload) => user?.role === 'owner' ? { ...payload, unattendedQueue: unattendedQueue.read() } : payload;
+const withOwnerQueue = (user, payload) => user?.role === 'owner' ? { ...payload, unattendedQueue: unattendedQueue.read(), ...(jobGate ? { jobGate: jobGate.snapshot() } : {}) } : payload;
 const view = (user, x = job) => withOwnerQueue(user, !x ? { status: 'idle' } : canSee(user, x) ? snap(x)
   : { id: 'other', name: 'Another video', prompt: '', options: {}, status: x.status, kind: x.kind, startedAt: x.startedAt, steps: [], lines: [], events: [], busyElsewhere: true });
 const emit = () => { for (const c of clients) c.write(`data: ${JSON.stringify(view(c.user))}\n\n`); };
@@ -209,6 +218,7 @@ function busyReason() {
   }
   if (localIdeaBusy || ideaRefiner.active) return 'The local idea model is still working. Wait for it to finish.';
   if (job && ['running', 'stopping'].includes(job.status)) return 'A studio job is already running.';
+  if (jobGate && !jobGate.hasFreeSlot('local-gpu')) return 'No local GPU slot is free. Wait for the running job to finish.';
   try {
     const out = execFileSync('pgrep', ['-fl', 'run-food-motion-baseline|bench-nonfood-planning|bench-topic-packs|ltx-2-mlx|create-flux-image|make-local-video'], { encoding: 'utf8' });
     if (out.trim()) return 'Another local render is using the GPU (for example the food benchmark). Wait for it to finish.';
@@ -304,6 +314,7 @@ function start(kind, args, extra = {}) {
     x.scenario = null;
   }
   job = x;
+  if (jobGate) { x.gateStartedAt = Date.now(); jobGate.tryAcquire('local-gpu', x.id, String(x.user?.id ?? x.user ?? 'owner'), x.options?.unattended === true ? 'batch' : 'interactive'); }
   const reportFile = kind === 'sequence-motion' || (kind === 'render' && (extra.pinFrames || extra.trackTakes))
     ? path.join(SESS_DIR, `take-${crypto.randomUUID()}.report`) : null;
   x.takeJob = reportFile ? { id: path.basename(reportFile), shot: extra.takeRequest?.shot ?? x.sequence?.currentShot ?? null,
@@ -402,8 +413,10 @@ function start(kind, args, extra = {}) {
     if (job === x) emit();
   };
   proc.stdout.on('data', onData); proc.stderr.on('data', onData);
-  proc.on('error', (error) => { x.error = error.message; });
+  const releaseGate = () => { if (jobGate) jobGate.release(x.id, x.gateStartedAt ? (Date.now() - x.gateStartedAt) / 1000 : undefined); };
+  proc.on('error', (error) => { x.error = error.message; releaseGate(); });
   proc.on('close', async (code, signal) => {
+    releaseGate();
     clearInterval(watchdog);
     const stoppedByUser = x.status === 'stopping' && !x.timedOut;
     clearTimeout(x.stopTimeout);

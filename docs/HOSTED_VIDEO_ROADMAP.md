@@ -94,3 +94,55 @@ the first successful reservation. Simulation data lives in `storage/studio-hoste
 
 Run the two `StudioHosted*.test.ts` Vitest suites for the local HTTP and spend regressions. A real
 hosted adapter, live pricing and owner approval of the actual provider and maximum cost are separate work.
+
+## Provider routing, Agnes and SVI findings (2026-11-28, Claude, docs only)
+
+Scope: read-only repo inspection plus public-page research. No key was created, no API was called, no dependency installed, no GPU rented. Labels: VERIFIED (read in repo/page), VENDOR CLAIM, INFERENCE, UNVERIFIED.
+
+### What already exists (do not rebuild)
+VERIFIED in repo at 6a836f4: `MotionEngine` contract and `MotionEngineRegistry` (capability filter only), `LocalLtxMotionEngine`, `ScenarioDagRunner` (shot DAG with identity/previous-end continuity), `ClipFairScheduler` (tenant-fair deficit round robin with interactive/batch lanes), hosted dispatcher/worker/ledger/artifact transfer, `OutputSpec`. Measured evidence in `docs/AI_HANDOFF.md`: blind 5-shot test (Mac LTX 2.3 best on 3, pod LTX-2.5 fp8 on 2, Wan 2.2 5B on 0); LTX-2.5 distilled fp8 704x1280x121f 81-89 s, about $0.017/clip, 26 GB VRAM; Wan 2.2 TI2V-5B about 449 s, $0.092/clip, 14.6 GB; Mac LTX 2.3 about 1,090-1,220 s per 5 s clip (user log).
+
+### Exact remaining gaps (each checked by grep for consumers)
+| # | Gap | Evidence | Smallest fix |
+|---|---|---|---|
+| G1 | Typed engines are parallel to the live path | `LocalLtxMotionEngine` and `MotionEngineRegistry` have no consumer outside their own files and tests; live renders go `make-local-video.sh` -> `render-any-local.py` -> `ltx-2-mlx` | Register local LTX in a bootstrap and call it from `render-any-local.py` behind a flag; same outputs |
+| G2 | Scheduler and DAG are unwired | `ClipFairScheduler` and `ScenarioDagRunner` have zero non-test importers; Studio still returns "A studio job is already running." | Flagged clip queue in Studio with local cap = 1 (no behaviour change on the Mac) and separate hosted lanes |
+| G3 | No routing policy | Registry only answers "which engines accept this request" | `MotionRouter`: capability filter, then privacy class, provider health/quota, price, per-domain preference |
+| G4 | No concrete hosted adapter, no private input staging, recovery/timeout passes unscheduled | Roadmap checkpoint 2026-11-20 still true | One adapter only, after a provider is chosen and capped |
+| G5 | Cost per accepted second cannot be computed | Ledger records spend; acceptance rubric is still a draft | Report script joining ledger rows to manifest acceptance records |
+| G6 | Cross-provider consistency has no contract | Handoff: Story Bible contract is unversioned; reference reuse not capability-gated | Versioned Story Bible v1 plus "canonical conditioning = approved first frame" rule |
+| G7 | No concurrency benchmark | `scripts/gpu-bench` has no concurrency or load option (grep found none) | $0 load generator against a mock engine first; real GPU runs need approval |
+
+### Agnes Video Generator
+- Two different things share the name. The open-source "Agnes Video Generator" (lcy362/agnes-video-generator, MIT) is only a Python UI that calls Agnes AI's hosted API. The model lives at Agnes AI (Singapore, `apihub.agnes-ai.com`).
+- VERIFIED (Agnes's own model catalog on GitHub, AgnesAI-Labs/AgnesAI-Models): video model `agnes-video-v2.0`; `POST /v1/videos`, poll `GET /agnesapi?video_id=`; text-to-video, image-to-video, multi-image and "keyframe animation" listed; first/last-frame, audio, max resolution, duration and fps NOT stated; Free/default video RPM 2 public / 1 actual; Starter/Plus/Pro 500 video-seconds per day; Starter $4, Plus $10, Pro $50 per month; the page says its values are reference values, not contractual limits. Commercial rights to outputs: NOT STATED.
+- CONFLICTING third-party wrapper docs: model name `agnes-video-2.5-flash`, 16 requests/minute, 1152x768 at 121 frames/24 fps (about 5 s), image-to-video and seed undocumented, shared free queue that returns 503 at peak, "limited-time free" label. Treat the rate limit and model name as UNVERIFIED until our own key lists them via `GET /v1/models`.
+- Security: one wrapper repo ships a shared API key inside its script. Never use a key from a repository.
+- Decision: Agnes is $0 in cash, not in risk. Measured pod cost for LTX-2.5 is about $0.017 per 5 s clip (compute only, excludes idle, cold start, retries), so a 6-clip video is about $0.10 of raw compute; Agnes would save cents while adding a 1-2 RPM queue, no documented seed or end frame, unknown output rights, and sending customer prompts and images to a third party (privacy terms unread). Role: optional, flagged, lowest-priority lane for non-customer drafts and overflow, only after terms are read. It is not a production backbone and not a cost lever.
+- Gate before any integration (all $0, needs the owner to create a key): read the platform terms for output ownership/commercial use and data retention; `GET /v1/models`; one T2V and one I2V call from a non-customer FLUX still; record latency, 503 rate, whether the same prompt+seed repeats, output fps/resolution/audio; run the existing still/QA gates on the result.
+
+### Stable Video Infinity (SVI)
+- VERIFIED (GitHub README, EPFL VITA): code MIT; weights on Hugging Face `vita-video-gen/svi-model` (a mirror card shows MIT; the GitHub page states no weights licence, so confirm on the original card). LoRA-only on Wan: main branch Wan 2.1 I2V 14B 480P, `svi_wan22` branch Wan 2.2, a Wan 2.2-5B preview; no LTX support. Tested on an A100 80 GB; no consumer VRAM figure. Only the SVI-Shot workflow is open; quantization and step distillation reportedly hurt SVI-Film. SVI LoRAs need modified padding and do not work in the stock Wan workflow. Continuity uses motion frames (1 for Shot, 5 for Film) plus reference-image padding, with per-clip prompts.
+- VENDOR CLAIM (Atlas Cloud blog, hardware not read): 15 s video in 33 s on one GPU using SVI on TurboWan.
+- Fit: it fixes drift inside one long take. Our product is mostly cut 5 s shots; the cross-shot problem is identity and prop continuity, already covered locally by the identity bible, shared first-frame anchor, previous-end anchor and character sheets. SVI runs only on Wan, which lost our blind test 0/5 and needs 80 GB for the 14B recipe. Verdict: EXPERIMENTAL, behind a flag, no build work now. If a paid Wan pod session is already approved for another reason, add one 3-clip chained probe (same character, per-clip prompts) and score identity with the existing look-drift and face-check tools against the current anchor baseline. Do not rent GPU for SVI alone.
+
+### Licence and hardware flags
+- LTX-2.x community licence: free under $10M annual revenue, commercial licence above (ltx.io FAQ, Hugging Face discussion; multi-tenant hosting is commercial use). One university page calls LTX-2.3 Apache 2.0; that conflicts with the licence file and is UNVERIFIED. Read the LTX-2.5 LICENSE before any customer-facing hosted run.
+- LightX2V (Apache-2.0 code, Apache-2.0 distilled Wan weights per their cards) and FastVideo/FastWan (Apache-2.0 incl. weights, vendor-stated) are permissive, but both accelerate Wan-family models; Wan is currently our weakest engine, so their gains do not transfer to LTX. LTX-2.5 distilled already uses 7 steps.
+- NVIDIA GeForce software licence text forbids datacenter deployment (RTX 3090/4090/5090). Renting from a provider is the provider's licensing; self-hosting GeForce cards to serve customers from a colo is not safe to assume.
+- NVFP4 and SageAttention3 need Blackwell (RTX 50/B200). RunPod prices seen in search snippets are inconsistent across pages (RTX 4090 about $0.69-0.89/h, RTX 5090 about $0.99-1.89/h, H100 SXM $2.69-3.99/h): re-quote before any budget.
+
+### Throughput statement (measured vs not)
+Per-clip wall time fell from about 1,090-1,220 s (Mac, LTX 2.3, user log) to 81-89 s (pod, LTX-2.5 fp8): roughly 12-15x. This compares different models, frame counts and hardware and is indicative only; no accepted-video or concurrency measurement exists. Published acceleration numbers (LightX2V 50x, FastWan 98x denoise, SageAttention 1.7-1.8x on a 4090, NVIDIA's B200 combination grid 1.07x-1.43x per technique) are vendor or paper figures on other models and are not multiplied or promised for this app.
+
+### Next implementation plan (ordered by value; no spend until step 6)
+1. G2 flagged scheduler wiring in Studio (local cap 1) so hosted lanes can run concurrently; tests with the mock engine.
+2. G3 `MotionRouter` plus per-provider token bucket and circuit breaker (needed for any rate-limited or 503-prone provider); seed the preference table from the blind-test results, default stays local LTX.
+3. G1 register local LTX through the registry in the live path behind a flag, verifying byte-identical command lines.
+4. G5 cost-per-accepted-second report from ledger plus acceptance records.
+5. G6 Story Bible v1 contract; reference reuse only when the engine's capability declares it.
+6. Approval-gated: Agnes $0 probe (owner key + terms), first concrete hosted adapter (LTX-2.5 fp8 on a 32 GB+ card, capped), then the 1/2/4/8/16 concurrency benchmark using the existing 16-case draft set in portrait and landscape, after the mock-engine run validates fairness and backpressure. SVI probe only piggybacks an existing Wan session.
+Rollback for every step: feature flag off restores the current `make-local-video.sh` path.
+
+
+**Status update 2026-11-28 21:10:** plan steps 1–5 are implemented behind flags (see `docs/AI_HANDOFF.md`, entry of the same time). G3 router, G5 cost report and G6 Story Bible v1 are VERIFIED at unit level; G1 parity is VERIFIED by a shared golden fixture; G2 gate is VERIFIED for admission only. G4 (hosted adapter) and G7 (concurrency benchmark) remain PLANNED and need approved spend.

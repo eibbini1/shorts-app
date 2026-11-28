@@ -34,6 +34,8 @@ export interface MotionEngineCapabilities {
     maxHeight: number;
     multipleOf?: number;
     aspectRatios: readonly MotionAspectRatio[];
+    /** Relative tolerance when matching a size to aspectRatios; defaults to 0.005 (near-exact). */
+    aspectTolerance?: number;
   };
   duration: {
     minSeconds: number;
@@ -147,7 +149,7 @@ export function motionRequestIssues(
     Number.isFinite(request.height) &&
     request.height > 0 &&
     !dimensions.aspectRatios.some((ratio) =>
-      Math.abs(request.width / request.height / ASPECT_RATIO_VALUES[ratio] - 1) <= ASPECT_RATIO_TOLERANCE,
+      Math.abs(request.width / request.height / ASPECT_RATIO_VALUES[ratio] - 1) <= (dimensions.aspectTolerance ?? ASPECT_RATIO_TOLERANCE),
     )
   ) {
     issues.push(`aspect ratio ${request.width}:${request.height} is not supported`);
