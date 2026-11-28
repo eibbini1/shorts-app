@@ -16,31 +16,31 @@ test('every stage command in stages.json points at an existing script', async ()
 });
 
 test('ai lane with a scenario skips drafting and fills the scenario path', () => {
-  const steps = buildPlan(config, parseArgs(['run', '--scenario', 'drafts/generated/x.local-scenario.json']));
+  const steps = buildPlan(config, parseArgs(['run', '--scenario', 'package.json']));
   assert.equal(steps.find((s) => s.id === 'plan').skipped, 'scenario supplied');
-  assert.deepEqual(steps.find((s) => s.id === 'preflight').argv.slice(-1), ['drafts/generated/x.local-scenario.json']);
+  assert.deepEqual(steps.find((s) => s.id === 'preflight').argv.slice(-1), ['package.json']);
 });
 
 test('ai lane needs a scenario or an idea; --from/--to are validated', () => {
   assert.throws(() => buildPlan(config, parseArgs(['run'])), /scenario/);
-  assert.throws(() => buildPlan(config, parseArgs(['run', '--scenario', 's', '--from', 'nope'])), /--from/);
-  const steps = buildPlan(config, parseArgs(['run', '--scenario', 's', '--from', 'render', '--to', 'render']));
+  assert.throws(() => buildPlan(config, parseArgs(['run', '--scenario', 'package.json', '--from', 'nope'])), /--from/);
+  const steps = buildPlan(config, parseArgs(['run', '--scenario', 'package.json', '--from', 'render', '--to', 'render']));
   assert.deepEqual(steps.map((s) => s.id), ['render']);
 });
 
 test('attended: a declined review gate stops the run with exit 10 and runs nothing after it', async () => {
   const calls = [];
-  const code = await run(parseArgs(['run', '--scenario', 's.json', '--dry-run']), { exec: okExec(calls), prompt: async () => false, log: silent });
+  const code = await run(parseArgs(['run', '--scenario', 'package.json', '--dry-run']), { exec: okExec(calls), prompt: async () => false, log: silent });
   assert.equal(code, 0); // dry-run never asks
-  const real = parseArgs(['run', '--scenario', 's.json', '--from', 'first-frames']);
+  const real = parseArgs(['run', '--scenario', 'package.json', '--from', 'first-frames']);
   const stopCode = await run(real, { exec: okExec(calls), prompt: async () => false, log: silent });
   assert.equal(stopCode, EXIT_REVIEW_DECLINED);
-  assert.equal(calls.filter((c) => c.join(' ').includes('make-local-video.sh --scenario s.json')).length, 1);
+  assert.equal(calls.filter((c) => c.join(' ').includes('make-local-video.sh --scenario package.json')).length, 1);
 });
 
 test('unattended: review gates auto-approve and every stage runs; a failure stops the run', async () => {
   const calls = [];
-  const opts = parseArgs(['run', '--scenario', 's.json', '--unattended']);
+  const opts = parseArgs(['run', '--scenario', 'package.json', '--unattended']);
   let asked = 0;
   assert.equal(await run(opts, { exec: okExec(calls), prompt: async () => { asked++; return false; }, log: silent }), 0);
   assert.equal(asked, 0);
