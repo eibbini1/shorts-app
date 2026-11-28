@@ -58,6 +58,11 @@ def main():
     a.add_argument("--hook-seconds", type=float, default=2.0)
     a.add_argument("--cut-seconds", type=float, default=3.0)
     a.add_argument("--no-enhance", action="store_true")
+    a.add_argument("--zoom", nargs=2, type=float, metavar=("START", "END"), default=None,
+                   help="slow push-in per cut, e.g. --zoom 1.08 1.18 (1.0 = no zoom)")
+    a.add_argument("--music", help="a licensed local track you supply; licence is YOUR responsibility")
+    a.add_argument("--music-db", type=float, default=-20.0, help="music gain in dB under the recordings")
+    a.add_argument("--music-start", type=float, default=0.0)
     a = a.parse_args()
     clips = sorted(str(p) for p in Path(a.clips).glob("*.mp4"))
     if len(clips) < 3:
@@ -69,8 +74,16 @@ def main():
     total = sum(durs)
     chain = "" if a.no_enhance else f",{CLEAN}"
     sharp = "" if a.no_enhance else f",{SHARP},{GRADE}"
-    fc = [f"[{i}:v]trim=0:{durs[i]},setpts=PTS-STARTPTS{chain},scale={W}:{H}:force_original_aspect_ratio=increase:"
-          f"flags=lanczos,crop={W}:{H}{sharp},fps=24[v{i}]" for i in range(n)]
+    def zoom_filter(i):
+        if not a.zoom or a.zoom == [1.0, 1.0]:
+            return ""
+        z0, z1 = a.zoom
+        # time-driven scale then centre crop; plays the real footage (zoompan froze frames in testing)
+        return (f",scale=w='trunc({W}*({z0}+({z1}-{z0})*t/{durs[i]})/2)*2':h=-2:eval=frame:flags=bicubic,"
+                f"crop={W}:{H}")
+    big = (W, H)
+    fc = [f"[{i}:v]trim=0:{durs[i]},setpts=PTS-STARTPTS{chain},scale={big[0]}:{big[1]}:force_original_aspect_ratio=increase:"
+          f"flags=lanczos,crop={big[0]}:{big[1]}{zoom_filter(i)}{sharp},fps=24[v{i}]" for i in range(n)]
     fc.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[cat]")
     draw = []
     if a.hook:
@@ -106,6 +119,12 @@ def main():
         inputs += ["-i", str(ROOT / s["file"])]
         fc.append(f"[{k}:a]volume={s.get('gain',0.5)},adelay={t}|{t}[clk]")
         labels.append("[clk]"); k += 1
+    if a.music:
+        if not Path(a.music).expanduser().is_file():
+            sys.exit(f"music file not found: {a.music}")
+        inputs += ["-ss", str(a.music_start), "-t", f"{total+1}", "-i", str(Path(a.music).expanduser())]
+        fc.append(f"[{k}:a]volume={a.music_db}dB,afade=t=in:d=1.5,afade=t=out:st={total-2.5:.2f}:d=2.5[mus]")
+        labels.append("[mus]"); k += 1
     if labels:
         fc.append("".join(labels) + f"amix=inputs={len(labels)}:normalize=0:duration=first,atrim=0:{total:.2f},"
                   "loudnorm=I=-16:TP=-1.5:LRA=11[aout]")

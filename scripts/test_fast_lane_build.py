@@ -34,5 +34,13 @@ class FastLaneTests(unittest.TestCase):
             self.assertEqual(flb.foley(None), {})
 
 
+class ZoomRegressionTests(unittest.TestCase):
+    def test_script_never_uses_zoompan_which_froze_frames(self):
+        src = Path(flb.__file__ if hasattr(flb, "__file__") and flb.__file__ else __file__).with_name("fast-lane-build.py").read_text()
+        code = "\n".join(l for l in src.splitlines() if not l.strip().startswith("#"))
+        self.assertNotIn("zoompan=", code)
+        self.assertIn("eval=frame", code)
+
+
 if __name__ == "__main__":
     unittest.main()
