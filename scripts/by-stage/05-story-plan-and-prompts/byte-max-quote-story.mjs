@@ -1,0 +1,1 @@
+../../byte-max-quote-story.mjs

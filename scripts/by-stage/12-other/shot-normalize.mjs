@@ -1,0 +1,1 @@
+../../shot-normalize.mjs

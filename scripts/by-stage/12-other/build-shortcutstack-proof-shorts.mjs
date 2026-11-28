@@ -1,0 +1,1 @@
+../../build-shortcutstack-proof-shorts.mjs

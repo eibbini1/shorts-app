@@ -1,0 +1,1 @@
+../../fetch-trends.py

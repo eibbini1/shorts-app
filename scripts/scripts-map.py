@@ -63,6 +63,24 @@ for label in order:
     out += [f'| `{n}` | {s} |' for n, s in items]
     out.append('')
 (ROOT / 'docs' / 'SCRIPTS_MAP.md').write_text('\n'.join(out))
+
+# Navigation view: scripts/by-stage/NN-stage/<script> -> ../../<script> (symlinks only; real files never move,
+# so each script still finds its own ROOT and siblings). Tests are skipped so test runners do not see duplicates.
+VIEW = SCRIPTS / 'by-stage'
+if VIEW.exists():
+    for link in VIEW.rglob('*'):
+        if link.is_symlink():
+            link.unlink()
+    for d in sorted(VIEW.glob('*'), reverse=True):
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+for n, label in enumerate(order, 1):
+    if label == 'Tests' or label not in groups:
+        continue
+    folder = VIEW / f"{n:02d}-{re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, _ in groups[label]:
+        (folder / name).symlink_to(Path('..') / '..' / name)
 print(f'wrote docs/SCRIPTS_MAP.md: {total} scripts in {len(groups)} groups')
 for label in order:
     if label in groups:

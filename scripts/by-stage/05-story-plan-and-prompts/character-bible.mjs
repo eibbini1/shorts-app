@@ -1,0 +1,1 @@
+../../character-bible.mjs
