@@ -1409,3 +1409,24 @@ Full verification at this state: vitest 56 files / 269 pass; `tsc --noEmit` and 
 Findings: ScenarioV1 bridge computes 121 frames from seconds while live clips are fixed at 97 frames; Agnes free tier ToS: data may train models, commercial use not explicitly granted (no key created). Pexels licence page not read (fetch needed approval); no Pexels use yet.
 
 NEXT: owner decides push scope (757ce7e, bbf881d to PR #42); plug Mac in and run one 30 s generation from a tracked draft (e.g. cinnamon-ribbon-nov2026) with measurements; Pexels licence fetch + free key if stock B-roll wanted; Codex review of job gate/scheduler concurrency.
+
+
+## 2026-11-28 22:50 - Claude: measured gates, Earshot, stock-footage route
+Branch `feat/motion-router-live-integration`, HEAD `3006a1f`; new files below are UNCOMMITTED and nothing was pushed. Also untracked and not mine: the user's drafts, data/benchmarks drafts, episodes/ai-tools-funny-ep1.*, outputs/.
+- VERIFIED: `scripts/quality-gate.py` (+ `scripts/test_quality_gate.py`, 4 tests pass; fast-lane and clip-index tests still pass). Baseline on `outputs/fast-lane-smoky-burger-v7-asmr.mp4`: G1 FAIL (9/9 clips 384x640), G2 FAIL (720x1280), G3 PASS 26.33 s, G4 PASS -23.0 LUFS (at the limit), G5 PASS (Earshot z +5.1).
+- VERIFIED: Earshot installed in `storage/tools/earshot-venv` (gitignored; ~1.3 GB plus ~1.1 GB models in ~/.cache/earshot). Listening side only; its sound forge is not used (recordings-only policy).
+- VERIFIED: v7 vs v6 audio (Earshot): events 33 -> 15, fit z +4.8 -> +5.1, clink tail removed; "digging in soil" tag persists so it is not from the stand-in cues. Frame review of v7: props and plate change between shots, actions incomplete, final cross-section implausible, picture soft (384x640 source) - G7 would not pass.
+- VERIFIED: three Pexels clips downloaded to `storage/stock/pexels/` and probed (34803863 2160x3840 18.0 s; 4584746 3840x2160 8.6 s; 19107070 1080x1920 8.4 s); sources, licence and SHA256 in `assets/stock/SOURCES.md`. Pexels API key issuance paused; search pages are robots-disallowed for automated fetch, so none were scraped.
+- PLANNED: `fast-lane-build.py` output size is hard-coded 720x1280, so G2 cannot pass until a `--size 1080x1920` option exists; a stock montage cannot yet reach the gates.
+- DRAFT (not rendered): `drafts/generated/saffron-pistachio-sandwich-30.local-scenario.json` rewritten to five 6 s shots with sceneState chain; structure check passes; needs strict preflight; Mac was on battery (58%) at last check.
+- BLOCKED: vidIQ credits (0 until 2026-12-09); Pixlr generator needs login and credit/terms check; upscaler install needs approval.
+- New docs: `docs/QUALITY_GATES.md`, `docs/EXTERNAL_IDEAS_REGISTER.md`.
+- NEXT: add `--size` to fast-lane-build, build a stock-footage montage, run the gates, compare with v7; then saffron preflight with the Mac plugged in.
+
+## Session 2026-11-28 — real-footage fast lane (Claude)
+- VERIFIED: `scripts/fast-lane-build.py` gained `--size WxH`, `setsar=1`, `--lufs` (two-pass loudnorm), `--sizzle-until`, ASMR EQ chain. Sizzle bed now loops in-graph, fades applied before adelay, no afftdn on the sizzle (it erased the bed).
+- VERIFIED: `outputs/stock-kitchen-burger-v8.mp4` (1080x1920, 32.3 s, 11 Pexels clips) passes G1-G6 (G4 -15.9 LUFS, G5 Earshot z +5.3); per-4s loudness -17.6..-20.2 LUFS through 28 s, tail fade by design. G7 (story/continuity, listening by ear) is MANUAL and not done; assistant cannot listen.
+- Known limit: montage mixes different burgers (stock clips differ); cuts are not one continuous recipe.
+- IMPLEMENTED BUT UNTESTED: none new. PLANNED: report-suggested gate changes (G4 -16..-13 + TP<=-1, G5 on isolated SFX), Crumb-over-stock composite test (`scripts/composite-crumb.sh BASE CRUMB_ALPHA.mov OUT`).
+- Crumb: existing juuni-ban films use AI hot-dog footage + small Crumb sprite; composite-crumb.sh overlays a transparent Crumb clip with warm grade matching. Not yet tried over stock footage.
+- Not pushed. PR #42 push (757ce7e/bbf881d) still awaiting scope confirmation.
