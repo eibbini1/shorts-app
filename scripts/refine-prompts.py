@@ -64,8 +64,12 @@ def bounded_prompt(text, limit=1000):
         raise ValueError('The main shot sentence exceeds the schema limit; shorten it before refinement.')
     return result
 
+CORRECTION_MARK = '\n\nAutomatic frame correction'
+
+
 def refine_image(prompt, studio, requested_set=None, start_state=None):
-    text = strip_negations(prompt)
+    # Earlier automatic vision corrections are dropped: the planned prompt is refined, not the patch text.
+    text = strip_negations(str(prompt).split(CORRECTION_MARK, 1)[0])
     if start_state and not matches_start_state(text, start_state):
         state = start_state.rstrip('.!?')
         text = f'First frame: {state}.'
@@ -87,25 +91,35 @@ def refine_image(prompt, studio, requested_set=None, start_state=None):
     return bounded_prompt(' '.join([text] + extra + tail))
 
 
+def drop_words(text, pattern):
+    return re.sub(r'\s{2,}', ' ', pattern.sub('', text)).replace(' ,', ',').replace(' .', '.').strip()
+
+
 def refine_motion(prompt, studio):
+    """Apply Lightricks' image-to-video rules (gemma_i2v_system_prompt.txt): one camera behaviour, restrained and
+    visual-only wording, no timestamps. Filler sentences are not added: LTX reads padding as content."""
     text = strip_negations(prompt)
+    parts = []
+    for sentence in sentences(text):
+        if lint.NON_VISUAL.search(sentence) or lint.TIMESTAMP.search(sentence):
+            continue  # taste/smell or 'for 2 seconds': nothing visible to animate
+        if lint.HOLD.search(sentence) and lint.MOVE.search(sentence):
+            # 'locked camera with a slow push in': keep the move, drop the contradiction.
+            sentence = re.sub(r'\b(?:locked|static|fixed) camera with an? slow push[- ]in', 'the camera slowly pushes in', sentence, flags=re.I)
+            sentence = re.sub(r'\b(?:locked|static|fixed) camera(?: with)?\s*', 'the camera with ', sentence, flags=re.I)
+            sentence = sentence[0].upper() + sentence[1:]
+        parts.append(drop_words(sentence, lint.DRAMATIC))
+    text = ' '.join(p for p in parts if lint.words(p) >= 2)
     extra = []
     current = lambda: ' '.join([text] + extra)
-    if not (lint.CAMERA.search(current()) or re.search(r'\bcamera\b', current(), re.I)):
-        extra.append((studio.get('cameraMove') or 'The camera tracks the action in one close view').rstrip('.') + '.')
+    if not lint.CAMERA.search(current()) and not re.search(r'\bcamera\b', current(), re.I):
+        # Lightricks: do not invent camera motion. The studio's own camera move counts as requested;
+        # without one, say the camera holds still rather than leaving it unspecified.
+        extra.append((studio.get('cameraMove') or 'The camera holds still in a close view of the food').rstrip('.') + '.')
     if not lint.SEQUENCE.search(current()):
-        extra.append('As the action continues, the same movement carries the subject toward its visible end state.')
-    if not re.search(r'\b(push(?:es)?[- ]in|zoom|close)\b', current(), re.I):
-        extra.append('The camera stays close on the subject throughout the movement.')
-    if not re.search(r'continuous (?:take|motion)|one take', text, re.I):
-        extra.append('Everything happens in one continuous take.')
-    if lint.words(current()) < 40:
-        extra.extend([
-            'The subject and relevant object remain clearly visible as the described action continues.',
-            'The motion ends in the new state described above, in the same continuous take.',
-        ])
-    while len(sentences(current())) < 4:
-        extra.append('The subject remains visible until the movement reaches its natural end.')
+        extra.append('Then the movement settles into its visible end state.')
+    if not re.search(r'continuous (?:take|motion)|one take', current(), re.I):
+        extra.append('One continuous take.')
     return bounded_prompt(current())
 
 

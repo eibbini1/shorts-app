@@ -96,3 +96,26 @@ def check_prompt(text):
     if len(text.split()) > 140:
         issues.append(f'{len(text.split())} words; keep under 140')
     return issues
+
+
+CORRECTION = re.compile(r'\n\nAutomatic frame correction \d+:\s*(.*)', re.S)
+
+
+def model_prompt(text):
+    """What FLUX.2 Klein receives for a stored still prompt.
+
+    render-any-local.py appends 'Automatic frame correction N: <emphasis>.' after a vision rejection. Klein weighs
+    early words most and has no negative prompts, so the latest emphasis line moves to the front and the rest of
+    the correction text is dropped. Corrections in the older format (rejection reasons and 'do not' wording,
+    starting 'the subject is') are dropped entirely, leaving the planned prompt.
+    """
+    text = str(text)
+    marker = text.find('\n\nAutomatic frame correction')
+    if marker < 0:
+        return text.strip()
+    base = text[:marker].strip()
+    corrections = CORRECTION.findall(text[marker:])
+    latest = corrections[-1].split('\n\nAutomatic frame correction')[0].strip() if corrections else ''
+    if not latest or latest.lower().startswith('the subject is'):
+        return base
+    return f'{latest[0].upper()}{latest[1:]} {base}'

@@ -26,13 +26,24 @@ LIGHT_PARTS = {
     "temperature": re.compile(r"\b(warm|cool|golden|amber|blue|tungsten)\b", re.I),
 }
 QUALITY_TAGS = re.compile(r"\b(8k|4k|masterpiece|ultra[- ]detailed|trending on|best quality)\b", re.I)
-CAMERA = re.compile(r"\b(camera locked|static camera|tripod|dolly|camera pans?|camera follows?|pans? (?:left|right|up|down|across)|camera tilts?|tracking|handheld|push(?:es)?[- ]in|pull(?:s)? back|zoom|orbit|camera circles)\b", re.I)
+CAMERA = re.compile(r"\b(camera locked|camera holds? still|holds still|static camera|tripod|dolly|camera pans?|camera follows?|pans? (?:left|right|up|down|across)|camera tilts?|tracking|handheld|push(?:es)?[- ]in|pull(?:s)? back|zoom|orbit|camera circles)\b", re.I)
 CHAOS = re.compile(r"\b(splash(es|ing)?|explod\w+|shatter\w*|crash\w*|tumbl\w+|flies|flying|spray\w*|burst\w*)\b", re.I)
 READ_TEXT = re.compile(r"\b(sign|logo|label|caption|lettering|written|words)\b", re.I)
 LIGHT = re.compile(r"\b(key light|rim light|backlit|side light|window light|soft light|warm light|diffused|golden)\b", re.I)
 LENS = re.compile(r"\b(\d{2,3}mm|f/\d|macro|shallow depth|bokeh)\b", re.I)
 SEQUENCE = re.compile(r"\b(then|as|until|while|before|after)\b", re.I)
 PRESENT = re.compile(r"\b\w+(s|es)\b")  # crude present-tense signal
+# LTX image-to-video enhancer rules (Lightricks, gemma_i2v_system_prompt.txt shipped in storage/tools/ltx-2-mlx):
+# present-progressive verbs, restrained language, visual only, no timestamps or cuts, describe only changes.
+PROGRESSIVE = re.compile(r"\b(?:is|are)\s+(?:\w+ly\s+)?\w+ing\b", re.I)
+HOLD = re.compile(r"\b(camera (?:is )?(?:locked|holds? still|stays? still|static)|locked camera|static (?:camera|frame|shot)|fixed (?:camera|view)|tripod)\b", re.I)
+MOVE = re.compile(r"\b(push(?:es|ing)?[- ]in|pushes|pull(?:s|ing)? back|dolly|pans?|panning|tracks?|tracking|tilts?|tilting|orbit\w*|circles?|circling|zoom\w*|rotat\w+)\b", re.I)
+DRAMATIC = re.compile(r"\b(epic|dramatic\w*|stunning|breathtaking|mouth-?watering|insanely|incredibl\w+|amazing|spectacular|explosive|mesmeriz\w+|ultimate)\b", re.I)
+NON_VISUAL = re.compile(r"\b(aroma\w*|smell\w*|scent\w*|fragran\w+|tast\w+|savou?r\w*|delicious|tasty|flavou?r\w*)\b", re.I)
+TIMESTAMP = re.compile(r"\b\d+(?:\.\d+)?\s*(?:-|to)?\s*\d*\s*(?:s|sec|secs|seconds)\b|\[\d|\b\d{1,2}:\d{2}\b", re.I)
+OPENER = re.compile(r"^\s*(?:the (?:scene|video|clip|shot) (?:opens|starts|begins))", re.I)
+STOP = set("with from into onto over under that this then while until after before their there where which when "
+           "slow slowly close camera frame shot view light".split())
 
 
 def words(t):
@@ -53,6 +64,10 @@ def score_image(p, subject_hint):
         c -= 15; notes.append("[G] the food subject is not in the first ~25 words (earlier words weigh more)")
     if NEG.search(p):
         c -= 10; notes.append("[G] negation ('no faces/text/logos'): describe what you want instead, e.g. 'hands only, clean surface'")
+    if re.search(r"\b(do not|don't|avoid|never)\b", p, re.I):
+        c -= 10; notes.append("[G] 'do not/avoid' wording: Klein has no negative prompts; say what should be visible")
+    if re.search(r"^\s*[{\[]", p) or re.search(r"#[0-9a-f]{6}\b", p, re.I):
+        c -= 5; notes.append("[G] JSON prompts and hex colours are documented for FLUX.2 pro/max, not klein; write prose")
     if QUALITY_TAGS.search(p):
         c -= 10; notes.append("[G] quality tags (8k, masterpiece) add nothing; describe light and texture")
     if p.count(",") > n * 0.22:
@@ -67,7 +82,14 @@ def score_image(p, subject_hint):
     return max(c, 0), notes
 
 
-def score_motion(p, secs):
+def restated(motion, image):
+    """Content words of the still prompt that the motion prompt repeats (Lightricks: describe only changes)."""
+    def content(t):
+        return {w for w in re.findall(r"[a-z]{5,}", t.lower()) if w not in STOP}
+    return sorted(content(motion) & content(image))
+
+
+def score_motion(p, secs, image_prompt=''):
     c, notes = 100, []
     n = words(p)
     need = max(int(secs * 8), 25)
@@ -97,6 +119,22 @@ def score_motion(p, secs):
         c -= 8; notes.append("[G] a cut inside an image-to-video shot; prefer one continuous take")
     if ANY_NEG.search(p):
         c -= 4; notes.append("[H] negations in motion ('No extra fingers'); state the wanted result instead")
+    if not PROGRESSIVE.search(p):
+        c -= 6; notes.append("[G] no present-progressive verbs; LTX's enhancer writes 'the knife is pressing', 'steam is rising'")
+    if HOLD.search(p) and MOVE.search(p):
+        c -= 8; notes.append("[G] the camera both holds still and moves; pick one ('the camera holds still' or one slow move)")
+    if DRAMATIC.search(p):
+        c -= 6; notes.append(f"[G] dramatic wording ({DRAMATIC.search(p).group(0)}); LTX asks for mild, physical description")
+    if NON_VISUAL.search(p):
+        c -= 6; notes.append(f"[G] non-visual words ({NON_VISUAL.search(p).group(0)}); describe only what is seen")
+    if TIMESTAMP.search(p):
+        c -= 8; notes.append("[G] timestamps or seconds inside the prompt; clip length comes from the frame count")
+    if OPENER.search(p):
+        c -= 4; notes.append("[G] starts with 'The scene opens...'; start with the action")
+    if image_prompt:
+        again = restated(p, image_prompt)
+        if len(again) > 6:
+            c -= 8; notes.append(f"[G] repeats {len(again)} words from the still ({', '.join(again[:6])}...); describe only what changes")
     return max(c, 0), notes
 
 
@@ -162,7 +200,7 @@ def lint(path):
     rows, total = [], []
     for i, s in enumerate(plan['shots'], 1):
         ic, inotes = score_image(s['imagePrompt'], subj)
-        mc, mnotes = score_motion(s['motionPrompt'], s['seconds'])
+        mc, mnotes = score_motion(s['motionPrompt'], s['seconds'], s.get('imagePrompt', ''))
         rows.append(dict(shot=i, image=ic, motion=mc, notes=inotes + mnotes + lesson_notes(s['imagePrompt'])))
         total += [ic, mc]
     sc, snotes = story_score(plan, d.get('style', ''), d.get('settings', {}).get('presentationMode', 'voiced'))

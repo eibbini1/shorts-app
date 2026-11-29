@@ -139,12 +139,22 @@ def end_still_for(work, index, shot, seed, source, width, height, cache_only=Fal
     return still(work, index, {'imagePrompt': prompt}, seed + 31, source, width, height, cache_only)
 
 
+CORRECTION_MARK = '\n\nAutomatic frame correction'
+
+
+def strip_corrections(prompt):
+    """The planned still prompt without any earlier automatic corrections (old or new format)."""
+    return str(prompt).split(CORRECTION_MARK, 1)[0].rstrip()
+
+
 def repair_still_prompt(prompt, subject, required, reason, attempt):
-    detail = ' '.join(str(reason).split())[:400]
-    return (f"{prompt.rstrip()}\n\nAutomatic frame correction {attempt}: the subject is {subject}. "
-            f"Clearly show {required}. The previous image was rejected because {detail}. "
-            "Depict the named food and requested action unmistakably; do not substitute the mistaken object or material. "
-            "Keep the original setting and continuity, changing the composition only as needed for clarity.")
+    """One positive emphasis line replaces earlier corrections (FLUX.2 Klein has no negative prompts and weighs
+    early words most; create-flux-image.py moves this line to the front). The rejection reason is logged by the
+    caller, not sent to the image model: it is a negative description of the wrong picture."""
+    focus = f'the {subject} is unmistakable and fills most of the frame'
+    if required:
+        focus += f', clearly showing {required}'
+    return f'{strip_corrections(prompt)}{CORRECTION_MARK} {attempt}: {focus}.'
 
 
 def review_still_with_retries(initial_reference, prompt, subject, required, seed,
@@ -636,7 +646,8 @@ def main():
                 reference = still(work, index, shot, 1200 + index + 7919 * int(bumps.get(str(index), 0)), source, width, height, args.cache_only)
                 candidate_paths = [reference]
         base_seed = 1200 + index + 7919 * int(bumps.get(str(index), 0))
-        required = '; '.join(checks.get('mustShow', [])) or shot.get('motionPrompt', '').split('.', 1)[0].strip()
+        # mustShow only: the motion prompt's first sentence is camera language, which does not belong in a still.
+        required = '; '.join(checks.get('mustShow', []))
         subject = plan.get('title') or source_data.get('topic') or 'the planned subject'
 
         def persist_pending(selected=None):

@@ -93,7 +93,22 @@ class RefineTests(unittest.TestCase):
     def test_motion_gets_camera_when_missing(self):
         out = refine.refine_motion('A spoon lifts a bite of cake as cream stretches.', STUDIO)
         self.assertIn('pushes in', out)
-        self.assertGreaterEqual(refine.lint.score_motion(out, 5)[0], 85)
+        # No filler padding (LTX reads it as content); a thin prompt stays flagged for the motion writer.
+        self.assertNotIn('remains visible', out)
+        self.assertLess(refine.lint.words(out), 30)
+
+    def test_motion_contradiction_and_non_visual_words_removed(self):
+        out = refine.refine_motion('Close macro view, locked camera with a slow push in on the food. '
+                                   'The knife is pressing into the epic crust as it cracks. '
+                                   'The delicious aroma fills the kitchen.', {})
+        self.assertNotRegex(out.lower(), r'locked camera|epic|aroma|delicious')
+        self.assertIn('camera slowly pushes in', out.lower())
+
+    def test_image_drops_old_automatic_corrections(self):
+        out = refine.refine_image('Macro close-up of a garlic crust on a bun, warm side light from the left, 85mm lens.'
+                                  '\n\nAutomatic frame correction 2: the subject is X. do not substitute.', STUDIO)
+        self.assertNotIn('Automatic frame correction', out)
+        self.assertNotIn('substitute', out)
 
     def test_refined_prompt_stays_inside_renderer_schema(self):
         first = 'A chef lifts one dumpling into a dark bowl.'
