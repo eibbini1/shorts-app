@@ -43,3 +43,8 @@ D:/
 
 studio/node_modules
 studio/dist
+
+# Local run outputs (2026-11-29): generated drafts, briefs and repair backups stay on disk, out of git.
+# Files already tracked in drafts/generated/ stay tracked; add a new one deliberately with `git add -f`.
+/drafts/generated/*
+/outputs/

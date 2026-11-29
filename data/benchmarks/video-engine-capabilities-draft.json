@@ -1,0 +1,259 @@
+{
+  "id": "video-engine-capabilities-draft-v1",
+  "status": "documentation survey; not runtime-enforced",
+  "surveyedOn": "2026-11-20",
+  "generationAuthorized": false,
+  "versioningRule": "Pin provider, endpoint or workflow, model revision, and worker/image version in every runtime declaration. Recheck limits and pricing before a run.",
+  "candidates": [
+    {
+      "id": "local-ltx-2-mlx",
+      "provider": "local",
+      "model": "LTX-2.3 MLX q4",
+      "status": "installed locally; mixed-domain behavior not evaluated",
+      "generationModes": {
+        "t2v": "supported by CLI",
+        "i2v_first_frame": "supported by CLI; used by the food baseline",
+        "i2v_first_last_frame": "CLI supports multiple image anchors; not tested in a render",
+        "reference_image": "frame-bound image anchors only; distinct reference-image semantics not established",
+        "reference_video": "not documented by the inspected CLI"
+      },
+      "audio": {
+        "nativeGeneration": "CLI exposes audio decode/mux controls; generation and output were not evaluated",
+        "baseline": "disabled with --no-audio",
+        "voiceover": "compose and score separately"
+      },
+      "outputLimits": {
+        "aspectRatioAndResolution": "width and height configurable; practical limits not measured",
+        "observedDimensions": "576x1024",
+        "duration": "frame count configurable; 65 frames observed",
+        "frameRate": "configurable; 24 fps observed"
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "Local ltx-2-mlx generate --help",
+        "food-motion-testset local baseline: first-frame conditioning, 65 frames, 24 fps"
+      ]
+    },
+    {
+      "id": "comfyui-wan22-ti2v-5b",
+      "provider": "Runpod Pod with ComfyUI",
+      "model": "Wan 2.2 TI2V-5B",
+      "status": "historical smoke test; Pod stopped and model/workflow files were ephemeral",
+      "generationModes": {
+        "t2v": "supported by the TI2V workflow documentation",
+        "i2v_first_frame": "supported by the TI2V workflow documentation",
+        "i2v_first_last_frame": "not documented for this 5B workflow",
+        "reference_image": "not documented",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not present in the tested workflow; not evaluated",
+        "voiceover": "compose and score separately"
+      },
+      "outputLimits": {
+        "aspectRatioAndResolution": "workflow dimensions configurable; only 832x480 observed",
+        "duration": "workflow frame count configurable; 33 frames observed",
+        "frameRate": "24 fps observed"
+      },
+      "seed": {
+        "supported": "workflow exposes a seed",
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "Official ComfyUI Wan 2.2 workflow documentation",
+        "AI handoff: one 832x480, 33-frame, 24-fps smoke render; not visually rated"
+      ],
+      "notes": [
+        "Wan 2.2 14B T2V, I2V, and FLF2V are separate workflows, not capabilities of this installed 5B workflow."
+      ]
+    },
+    {
+      "id": "comfyui-wan22-14b-workflows",
+      "provider": "ComfyUI",
+      "model": "Wan 2.2 14B T2V, I2V, and FLF2V workflows",
+      "status": "documented, not installed or tested in this PoC",
+      "generationModes": {
+        "t2v": "documented in a separate workflow",
+        "i2v_first_frame": "documented in a separate workflow",
+        "i2v_first_last_frame": "documented in a separate FLF2V workflow",
+        "reference_image": "not documented as a general reference mode",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not documented in the inspected workflows"
+      },
+      "outputLimits": {
+        "resolution": "workflow dimensions configurable; documentation suggests around 720p only when VRAM permits",
+        "duration": "workflow frame count configurable; practical limits not measured"
+      },
+      "seed": {
+        "supported": "workflow sampler seed",
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "Official ComfyUI Wan 2.2 documentation, including the 14B FLF2V workflow"
+      ]
+    },
+    {
+      "id": "fal-wan22-a14b-t2v",
+      "provider": "fal.ai",
+      "model": "fal-ai/wan/v2.2-a14b/text-to-video",
+      "status": "documented API; no requests made",
+      "generationModes": {
+        "t2v": "supported",
+        "i2v_first_frame": "not supported by this endpoint schema",
+        "i2v_first_last_frame": "not supported by this endpoint schema",
+        "reference_image": "not documented",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not documented in this endpoint schema"
+      },
+      "outputLimits": {
+        "frames": "17-161",
+        "frameRate": "4-60 fps",
+        "resolutions": ["480p", "580p", "720p"],
+        "aspectRatios": ["16:9", "9:16", "1:1"]
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "https://fal.ai/models/fal-ai/wan/v2.2-a14b/text-to-video/llms.txt"
+      ]
+    },
+    {
+      "id": "fal-wan22-a14b-i2v",
+      "provider": "fal.ai",
+      "model": "fal-ai/wan/v2.2-a14b/image-to-video",
+      "status": "documented API; no requests made",
+      "generationModes": {
+        "t2v": "not supported by this endpoint schema",
+        "i2v_first_frame": "supported",
+        "i2v_first_last_frame": "supported through optional end_image_url",
+        "reference_image": "start and end images only; general reference-image conditioning not documented",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not documented in this endpoint schema"
+      },
+      "outputLimits": {
+        "frames": "17-161",
+        "frameRate": "4-60 fps",
+        "resolutions": ["480p", "580p", "720p"],
+        "aspectRatios": ["auto", "16:9", "9:16", "1:1"]
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "https://fal.ai/models/fal-ai/wan/v2.2-a14b/image-to-video/llms.txt"
+      ]
+    },
+    {
+      "id": "fal-wan22-turbo-t2v",
+      "provider": "fal.ai",
+      "model": "fal-ai/wan/turbo/text-to-video",
+      "status": "documented API; no requests made",
+      "generationModes": {
+        "t2v": "supported",
+        "i2v_first_frame": "not supported by this endpoint schema",
+        "i2v_first_last_frame": "not supported by this endpoint schema",
+        "reference_image": "not documented",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not documented in this endpoint schema"
+      },
+      "outputLimits": {
+        "resolutions": ["480p", "580p", "720p"],
+        "aspectRatios": ["16:9", "9:16", "1:1"],
+        "duration": "not configurable in the inspected schema; output duration not established"
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "https://fal.ai/models/fal-ai/wan/turbo/text-to-video/llms.txt"
+      ]
+    },
+    {
+      "id": "fal-wan22-turbo-i2v",
+      "provider": "fal.ai",
+      "model": "fal-ai/wan/v2.2-a14b/image-to-video/turbo",
+      "status": "documented API; no requests made",
+      "generationModes": {
+        "t2v": "not supported by this endpoint schema",
+        "i2v_first_frame": "supported",
+        "i2v_first_last_frame": "supported through optional end_image_url",
+        "reference_image": "start and end images only; general reference-image conditioning not documented",
+        "reference_video": "not documented"
+      },
+      "audio": {
+        "nativeGeneration": "not documented in this endpoint schema"
+      },
+      "outputLimits": {
+        "resolutions": ["480p", "580p", "720p"],
+        "aspectRatios": ["auto", "16:9", "9:16", "1:1"],
+        "duration": "not configurable in the inspected schema; output duration not established"
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "not verified"
+      },
+      "evidence": [
+        "https://fal.ai/models/fal-ai/wan/v2.2-a14b/image-to-video/turbo/llms.txt"
+      ]
+    },
+    {
+      "id": "alibaba-wan30-video",
+      "provider": "Alibaba Cloud Model Studio",
+      "model": "wan3.0-video",
+      "status": "documented API; provider/account/region not selected and no requests made",
+      "generationModes": {
+        "t2v": "supported",
+        "i2v_first_frame": "supported",
+        "i2v_first_last_frame": "supported",
+        "reference_image": "supported",
+        "reference_video": "supported as reference input/editing",
+        "referenceAudio": "supported as reference input"
+      },
+      "audio": {
+        "nativeGeneration": "documented; output audio can be enabled or disabled",
+        "voiceover": "evaluate separately from motion quality"
+      },
+      "outputLimits": {
+        "durationSeconds": "2-30",
+        "frameRate": "30 fps",
+        "resolutions": ["480P", "720P", "1080P"],
+        "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
+      },
+      "seed": {
+        "supported": true,
+        "determinism": "documented as imperfect"
+      },
+      "operations": {
+        "asynchronousJobs": true,
+        "taskIdValidity": "24 hours",
+        "resultUrlValidity": "24 hours"
+      },
+      "evidence": [
+        "https://help.aliyun.com/en/model-studio/wan3-video-generation-api-reference"
+      ]
+    }
+  ],
+  "comparisonGuidance": [
+    "For quality scoring, compare only candidates with equivalent prompt, conditioning semantics, aspect ratio, duration, and settings.",
+    "The current Wan 2.2 5B ComfyUI workflow does not establish 14B FLF2V capability.",
+    "A frame anchor is not automatically equivalent to a general reference image; keep those cases out of cross-model scoring until semantics match.",
+    "Treat undocumented capabilities as unknown, not as supported or as quality failures.",
+    "Audio intent is a pipeline requirement; native model audio, app-generated voiceover, and composed ASMR/Foley are distinct capabilities.",
+    "This file is a research draft, not an enforced runtime registry. Recheck model versions, limits, pricing, and terms before any run."
+  ]
+}

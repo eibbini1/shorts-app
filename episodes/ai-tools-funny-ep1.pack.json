@@ -1,0 +1,30 @@
+{
+  "video": "storage/episodes/ai-tools-funny-ep1/ai-tools-funny-ep1-final.mp4",
+  "thumbnails": [
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_A.jpg",
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_B.jpg",
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_C.jpg"
+  ],
+  "subtitles": [
+    "episodes/ai-tools-funny-ep1.srt",
+    "episodes/ai-tools-funny-ep1.vtt"
+  ],
+  "qa": "episodes/ai-tools-funny-ep1.qa.json",
+  "meta": "episodes/ai-tools-funny-ep1.meta.json",
+  "title": "I gave AI my to-do list. It made a perfect plan: step 1 stop…",
+  "hookScore": 23,
+  "pinnedComment": "If you had $1,000 right now, are you spending it on THREE TIPS. ONE ROBOT INTERN. or something else? Be honest.",
+  "region": "us",
+  "inputDigest": "aec1f8d212ef3e4a00b32afcbea97bc0797b706eaa62dd70e7091133f2c24e23",
+  "builtAt": "2026-11-04T08:53:16.606Z",
+  "artifactDigests": {
+    "storage/episodes/ai-tools-funny-ep1/ai-tools-funny-ep1-final.mp4": "ccb09eb787b041e67602a3544caefa1663020ec9fb5c0473f355d4421b144204",
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_A.jpg": "e8250b478539ce142d9ca1d169813b2e98284e7472e3a8ba574644d12a1827af",
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_B.jpg": "f2c45f7caff8ced1e1c68db460d7acdf3707e247309b68bba663202d3562ea5e",
+    "storage/episodes/ai-tools-funny-ep1/thumbs/thumb_C.jpg": "007e06f708eb39d32eb6670ba6af53a17a504714fe09f270f4a372e51c0d4397",
+    "episodes/ai-tools-funny-ep1.srt": "3724a8053a735d4a20c12f22a8aeb7cf300364ed43c6ed1f66236bdbc5220ff2",
+    "episodes/ai-tools-funny-ep1.vtt": "f1d69fac99167234e52591b115b76baf023e5fb696f9a8c8af9c1b0e87a8b998",
+    "episodes/ai-tools-funny-ep1.meta.json": "33cc8bcd6b358074d2a189e08416604688aaff31dac38bd6eb9cbef5ab30892c",
+    "episodes/ai-tools-funny-ep1.qa.json": "65277d4912d248c6558845beb4de1d02cab34e734e341ff89d19fb058aabb554"
+  }
+}

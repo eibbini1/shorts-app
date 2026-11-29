@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyVisualIdentityLock, collectPromptChanges, fitOutlineIdeas, hasSupportedAsmrCue, lockRequestedEnding, narrationWordBand, reconcileSceneStateBefore, shortenNarration, firstClause, repairSceneState} from './story-draft-utils.mjs';
+import {applyMotionContinuity, applyVisualIdentityLock, collectPromptChanges, fitOutlineIdeas, hasSupportedAsmrCue, lockRequestedEnding, narrationWordBand, reconcileSceneStateBefore, shortenNarration, firstClause, repairSceneState} from './story-draft-utils.mjs';
 
 test('the requested ending survives a matching subject and an incomplete generated payoff', () => {
   const unlock = 'The robot turns the brass key in the greenhouse latch.';
@@ -59,7 +59,7 @@ test('every scene prompt carries the same detailed visual identity and retains i
 
   for (const prompt of [first, second]) {
     assert.ok(prompt.includes(identity));
-    assert.ok(prompt.includes('Do not redesign recurring subjects between shots'));
+    assert.ok(prompt.includes('Recurring subjects keep this exact design in every shot'));
     assert.ok(prompt.length <= 1000);
   }
   assert.ok(first.includes('The baby giggles while holding the ball.'));
@@ -122,14 +122,28 @@ test('repeated identity from the failed boat plan preserves the action and endin
   assert.ok(image.startsWith(shot.sceneState.before));
   assert.ok(image.length <= 1000);
   assert.equal((image.match(/Shared visual identity reference/g) || []).length, 1);
-  shot.motionPrompt = applyVisualIdentityLock(shot.motionPrompt, fixture.protagonist,
-    fixture.visualBible, shot.sceneState.action);
+  shot.motionPrompt = applyMotionContinuity(shot.motionPrompt, shot.sceneState.action);
   lockRequestedEnding(shot, fixture.requestedEnding);
   assert.ok(shot.motionPrompt.includes('The small wooden toy boat settles against the smooth stone'));
   assert.ok(shot.motionPrompt.startsWith('Final physical moment: ' + fixture.requestedEnding));
   assert.ok(shot.motionPrompt.length <= 1000);
-  assert.equal((shot.motionPrompt.match(/Shared visual identity reference/g) || []).length, 1);
-  assert.ok(shot.motionPrompt.indexOf('settles against') < shot.motionPrompt.indexOf('Shared visual identity'));
+  // LTX i2v rule: motion prompts describe only changes, so no identity wrapper is added.
+  assert.equal((shot.motionPrompt.match(/Shared visual identity reference/g) || []).length, 0);
+});
+
+test('motion continuity strips echoed identity wrappers and keeps the required action first', () => {
+  const action = 'The fox drops the pinecone beside a lantern.';
+  const echoed = applyVisualIdentityLock('The fox trots away.', 'A red fox', 'Orange coat and black paws.');
+  const motion = applyMotionContinuity(echoed, action);
+  assert.ok(motion.startsWith(action));
+  assert.doesNotMatch(motion, /Shared visual identity|Preserve the same/);
+});
+
+test('identity lock wording is positive for FLUX.2 Klein', () => {
+  const image = applyVisualIdentityLock('A burger on a board.', 'One burger', 'Dark slate, warm side light.');
+  assert.doesNotMatch(image, /\bDo not\b/);
+  const legacy = 'A burger. Shared visual identity reference for every scene: x. y. Do not redesign recurring subjects between shots unless the story explicitly changes them.';
+  assert.equal((applyVisualIdentityLock(legacy, 'One burger', 'Dark slate.').match(/Shared visual identity/g) || []).length, 1);
 });
 
 test('identity wrapping is idempotent even when a model echoes it or truncates its tail', () => {
@@ -152,4 +166,11 @@ test('repair validates the changed state after reconciling the previous shot', (
   assert.equal(state.before, previous);
   assert.notEqual(state.after, state.before);
   assert.match(state.after, /dusts the truffle with cocoa/);
+});
+
+test('motion continuity does not prepend an action the model already paraphrased (lion draft, 2026-11-29)', () => {
+  const action = 'The lion leaps, its front paws extend forward, while its back legs propel it outwards.';
+  const motion = 'As the lion leaps, its front paws extend forward while its back legs propel it outwards. The camera pushes in.';
+  assert.equal(applyMotionContinuity(motion, action), motion);
+  assert.ok(applyMotionContinuity('The camera pushes in.', action).startsWith(action));
 });

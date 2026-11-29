@@ -1,0 +1,56 @@
+{
+  "kind": "stills",
+  "output": "storage/episodes/ai-tools-funny-ep1/ai-tools-funny-ep1-final.mp4",
+  "fps": 24,
+  "voice": {
+    "provider": "elevenlabs",
+    "speed": 1,
+    "stability": 0.45,
+    "style": 0.5
+  },
+  "brand": {
+    "name": "Billionaire Bites",
+    "sub": "Taste the extraordinary"
+  },
+  "music": "ambient",
+  "tightOpen": true,
+  "hookText": "AI FIXED MY TO-DO LIST",
+  "kicker": "THREE TIPS. ONE ROBOT INTERN.",
+  "scenes": [
+    {
+      "text": "I gave AI my to-do list. It made a perfect plan: step one, stop panicking. Rude.",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene1.jpeg",
+      "motion": "in"
+    },
+    {
+      "text": "Tip one: give it a role, audience, and format.",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene2.jpeg",
+      "motion": "right",
+      "transition": "whip"
+    },
+    {
+      "text": "Tip two: paste the actual document, not 'you know, that thing.'",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene3.jpeg",
+      "motion": "left",
+      "transition": "flash"
+    },
+    {
+      "text": "Tip three: ask it to check its claims and show sources.",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene4.jpeg",
+      "motion": "out",
+      "transition": "cut"
+    },
+    {
+      "text": "Then check those sources yourself.",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene5.jpeg",
+      "motion": "in",
+      "transition": "punch"
+    },
+    {
+      "text": "AI is your intern with a jetpack: fast, impressive, and still not allowed to approve the budget.",
+      "image": "storage/episodes/ai-tools-funny-ep1/stills/scene6.jpeg",
+      "motion": "right",
+      "transition": "fade"
+    }
+  ]
+}

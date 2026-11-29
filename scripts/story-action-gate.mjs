@@ -52,8 +52,13 @@ function actionTokens(value) {
   const text = String(value || '')
     .replace(/\b(?:required user action must be visible in this shot|opening hook must visibly perform the requested first action):[^.!?]*(?:[.!?]|$)/gi, '');
   const words = text.toLowerCase().match(/[a-z]+/g) || [];
+  const DETERMINERS = new Set(['a', 'an', 'the', 'this', 'that', 'his', 'her', 'their', 'its', 'my', 'your']);
   return words.flatMap((word, index) => {
-    const found = [...roots(word)].find((root) => ACTIONS.has(root));
+    // Both verb lists: with food verbs only, "a paper boat sails down ..., and drops into a drain" made
+    // "drops" the first requested action and the hook skipped the boat sailing (2026-11-29).
+    const found = [...roots(word)].find((root) => ACTIONS.has(root) || MORE_ACTIONS.has(root));
+    // After a determiner a word from the wider list is usually a noun or adjective ("an empty greenhouse").
+    if (found && !ACTIONS.has(found) && DETERMINERS.has(words[index - 1])) return [];
     if (found) return [found];
     return /^(?:plate|plates|plating)$/.test(word) && PLATE_OBJECTS.has(words[index + 1]) ? ['place'] : [];
   });
@@ -70,10 +75,25 @@ function actionCovered(action, clause, motion) {
     || (EXIT_ACTIONS.has(action) && EXIT_PHRASE.test(clause) && EXIT_PHRASE.test(motion));
 }
 
+// "A small paper boat." + "and drops into a drain" once became "A small paper boat. and drops into a drain".
+const cleanSubject = (subject) => String(subject || '').trim().replace(/[.!?,;:]+$/, '');
+
+// A clause that starts with its own subject ("a lion leaps ...") is not given the story protagonist in front
+// (lion test: "The audience, collectively experiencing the event a lion leaps ...", 2026-11-29).
+const OWN_SUBJECT = /^(?:a|an|the|one|two|three|some|several|his|her|their|its|my|your|this|that)\s+\S+/i;
+
 function subjectAction(clause, subject) {
-  const action = clause.trim().replace(/[.!?]+$/, '');
-  return subject && !action.toLowerCase().includes(subject.toLowerCase()) ? `${subject} ${action}` : action;
+  const action = clause.trim().replace(/[.!?]+$/, '').replace(/^(?:and|then|and then|but)\s+/i, '');
+  const who = cleanSubject(subject);
+  if (!who || OWN_SUBJECT.test(action) || action.toLowerCase().includes(who.toLowerCase())) return action;
+  return `${who} ${action}`;
 }
+
+// Templates read badly with a long protagonist phrase ("Keep The audience, collectively experiencing ...").
+const keepWho = (subject) => {
+  const who = cleanSubject(subject);
+  return !who || who.includes(',') || who.split(/\s+/).length > 6 ? 'the main subject' : who;
+};
 
 function firstFramePrompt(shot, subject, clause) {
   const state = String(shot.sceneState?.before || '').trim().replace(/[.!?]+$/, '');
@@ -91,7 +111,9 @@ function sceneTransition(shot) {
   const before = String(shot.sceneState?.before || '').trim().replace(/[.!?]+$/, '');
   const after = String(shot.sceneState?.after || '').trim().replace(/[.!?]+$/, '');
   if (!before || !after || before.length + after.length > 420) return '';
-  return `Starting state: ${before}. Visible end state: ${after}. `;
+  // LTX describes only what changes: the first frame already shows the start, so only the end state is named,
+  // as prose (the old "Starting state: ... Visible end state: ..." labels reached the motion model verbatim).
+  return `Then the movement ends: ${after}. `;
 }
 
 /** Keep recognized user-requested physical-action clauses in storyboard order. */
@@ -119,7 +141,7 @@ export function preserveRequestedActions(shots, requestedText, subject = '') {
     if (!positions.length) {
       const target = Math.min(shots.length - 1, Math.floor(clauseIndex * shots.length / clauses.length));
       const action = subjectAction(clause, subject);
-      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${subject || 'the subject'} and any prop it uses visible; show the change caused by the action in one continuous take.`;
+      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${keepWho(subject)} and any prop it uses visible; show the change caused by the action in one continuous take.`;
       shots[target].imagePrompt = firstFramePrompt(shots[target], subject, clause);
       inserted.push({ clause, shot: target + 1 });
       const refreshed = actionTokens(shots[target].motionPrompt);
@@ -141,7 +163,7 @@ export function preserveOpeningHook(shots, hookText, subject = '') {
   const missing = [...new Set(actionTokens(hook))].filter((action) => !actionCovered(action, hook, shots[0].motionPrompt));
   if (!missing.length && !GENERIC_SUBJECT.test(shots[0].motionPrompt)) return { status: 'verified' };
   const action = subjectAction(hook, subject);
-  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${subject || 'the subject'} and any prop it uses visible through the action in one continuous take.`;
+  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${keepWho(subject)} and any prop it uses visible through the action in one continuous take.`;
   shots[0].imagePrompt = firstFramePrompt(shots[0], subject, hook);
   if (!missing.every((action) => actionTokens(shots[0].motionPrompt).includes(action))) {
     throw new Error(`Could not preserve the opening hook in shot 1: ${hook}`);

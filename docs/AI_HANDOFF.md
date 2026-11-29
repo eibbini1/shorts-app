@@ -1462,3 +1462,48 @@ Branch `feat/motion-router-live-integration`, HEAD `3006a1f`; new files below ar
 - VERIFIED: added `scripts/test_fast_lane_size_lufs.py` (5 tests pass: plan, esc, --size rejection/acceptance, two-pass --lufs lands within 1.5 LU of -16). The older `scripts/test_fast_lane_build.py` was left untouched.
 - Shot-2 check softened in `...-v4.local-scenario.json` ("Baked pineapple pizza with melted bubbly cheese"): STILL rejected by the vision gate, this time "No pineapple visible on pizza". Same shot, 3 different rejection reasons across runs (light brown / light tan / no pineapple) => qwen3-vl:4b verdicts are unstable on near-identical stills; a prompt or check reword does not fix it. 6 real AI-lane attempts, 0 renders completed. Gates not bypassed.
 - RECOMMENDED NEXT: add an explicit, logged `--skip-vision-gate` pass-through to the runner's first-frames/render stages, used only after a human has looked at the contact sheet (outputs/qa/guided-stills-sheet.png style); or test a larger local vision model for the gate. Then run attended and unattended once.
+
+## Session 2026-11-29 (midday) — prompt pipeline upgrade from research + new-idea proofs (Claude, branch feat/motion-router-live-integration)
+- Source: research report "iShorts Studio Prompt Pipeline Upgrade" (FLUX.2 Klein 4B + LTX-2.3 rules) + Lightricks' own
+  i2v enhancer prompt shipped in storage/tools/ltx-2-mlx (gemma_i2v_system_prompt.txt). Rules now in docs/MASTER_PROMPTS.md.
+- VERIFIED no change needed: frame geometry (384x640 / 704x1280 are 64-multiples, 97 frames = 8k+1; report wrongly assumed 720),
+  Klein guidance 1.0 / 4 steps (mflux 0.24 source). Guarded by scripts/test_render_geometry.py.
+- IMPLEMENTED + TESTED (commits 52830d2, aad4b37, 81ec98d, 2766833):
+  - prompt-lint: LTX rules (progressive verbs, one camera behaviour, restrained/visual-only, no timestamps, no restating the
+    still), Klein rules (no 'do not', no JSON/hex), repeated-action check across shots, food rules only for food looks/topics.
+  - refine-prompts: drops contradictions, taste/smell/dramatic words, sound sentences in stills, old correction stacks;
+    no filler padding; now runs for EVERY draft in make-local-video.sh (studio details only with a studio).
+  - Vision retries: one positive correction line replaces earlier ones; create-flux-image sends it first; reasons logged only.
+  - Vision gate v16: skips subjective checks (believable, convincing, realistic, quality...).
+  - Planner (story-scenario.mjs): no visual-bible wrapper in motion prompts; positive still wrapper; master-prompts
+    stillPrompt/motionPrompt/visualChecks (v2026-11-29); shot calls temp 0.2; narration trimmed before placeholder; glue fixes
+    ('subject. and', 'After this movement:', 'Starting state:', 'Start frame: show the named subject', 'Keep The audience,...').
+  - Idea refiner: specific retry messages (word target, offending words); visible endings; no filming-method obstacles.
+  - Action gate: non-food verbs count; determiner+adjective does not.
+  - scripts/gemma_worker.py: Gemma loaded once per draft (mlx_lm.server broken: "no Stream(gpu, 0)"). Measured 449 s vs
+    468 s on the lion draft: small gain; this Mac is swap-bound (16 GB, ~11 GB wired incl. a running VM).
+  - Passing still recipes as structure examples for food stories; scripts/e2e-idea-check.mjs; scripts/proof-stills.py.
+- Planner model comparison (lion idea, same brief): Gemma 3 12B 449 s good; qwen3:8b 241 s FAILED (ending in beat 2);
+  qwen3.5:4b 133 s story collapsed + invented content. Decision: keep gemma-local default.
+- Proof, 3 rare topics (glassblower, mantis shrimp, clockmaker), old commit 03520b4 vs new, same new linter:
+  old 2/3 drafts (69, 74; clockmaker failed scene-state chain), placeholder narration in both; new 3/3 drafts (82, 83, 83).
+- BLOCKED: still + vision-gate proof (scripts/proof-stills.py on the 5 drafts) — Mac battery at 4%, mflux refuses <5%.
+  Re-run when charged:  python3 scripts/proof-stills.py /tmp/ab/stills /tmp/ab/proof-1-base.local-scenario.json
+  drafts/generated/proof-1-new.local-scenario.json /tmp/ab/proof-2-base.local-scenario.json
+  drafts/generated/proof-2-new.local-scenario.json drafts/generated/proof-3-new.local-scenario.json
+- Tests: vitest 269/269; node --test scripts/*.test.mjs 187/187 (8 watchdog/motion-shadow tests fail ONLY while a GPU job
+  runs — correct GPU-busy guard); Python suites OK except 3 needing numpy in system python (pre-existing); scripts:verify OK.
+- NOT done from the report: DSG dependency tree for vision questions; strength 0.8 vs 1.0 A/B (needs GPU renders);
+  Crumb character sheet (needs owner approval of the look); LTX-2.5 evaluation (report: after measuring).
+- Studio: server imports studio-refine-idea.mjs at start -> restart Studio to load it; all other changes load per job,
+  attended and unattended.
+- Git: not pushed at time of writing; uncommitted owner work left untouched (see git status).
+- UPDATE 13:40 picture proof DONE (charger connected): FLUX.2 Klein first frames 384x640 seed 1201 + vision gate, saved in
+  storage/proof-stills-2026-11-29/ (sheet.png, results.json). 0/5 first-try passes, old and new alike. By eye: glassblower
+  old good, new shows a duplicated glassblower; mantis shrimp old = lobster-like, new = closer colours but still not a mantis
+  shrimp (Klein 4B subject knowledge); clockmaker new excellent. Gate v17 strips proper nouns from checks ("A Murano
+  glassblower" -> "A glassblower"); afterwards 4/5 rejection reasons are real (vase already visible, furnace glow not a glass
+  bubble, wrong species x2), 1 false ("gnarled hands"). Conclusion: drafting improved (2/3 -> 3/3 drafts, 69/74 -> 82/83/83);
+  the still stage is now the bottleneck and these changes do not fix it. Next: planner rule against texture-level mustShow
+  items; species/reference images (Klein edit with a reference photo) for rare subjects; then the strength A/B.
+- PR: draft #47 (feat/prompt-pipeline-upgrade -> feat/motion-router-live-integration) holds this work.

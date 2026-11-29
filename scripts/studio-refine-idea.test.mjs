@@ -188,3 +188,42 @@ test('retries a non-food brief with a static payoff and a dangling hook', async 
   assert.match(requests[1].messages.at(-1).content, /ending needs a visible action/);
   assert.equal(result.ending, valid.ending);
 });
+
+test('a non-food ending that is only a sound or a feeling is sent back (2026-11-29)', async () => {
+  const requests = [];
+  const valid = {
+    decision: 'ready', message: 'Review the story.',
+    refinedPrompt: 'A lion leaps out of a cinema screen into the aisle, roars at the ducking audience, then flickers into static and vanishes from the aisle.',
+    hook: 'A lion leaps out of a cinema screen.', mustShow: 'x', obstacle: 'The audience blocks the aisle.',
+    turn: 'The headset glitches.', ending: 'The aisle is empty and people slowly sit up in their seats.', question: '', choices: [],
+  };
+  const first = { ...valid, ending: 'The lion vanishes, leaving only the sound of its roar and the lingering fear.' };
+  const refiner = createIdeaRefiner({ fetchImpl: async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return localModel(requests.length === 1 ? first : valid)(url, options);
+  } });
+  const result = await refiner.refine({ prompt: 'A lion jumps out of a cinema screen', look: 'custom' });
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].messages.at(-1).content, /visible final image/);
+  assert.equal(result.ending, valid.ending);
+});
+
+test('production-method obstacle and turn are sent back (lion test, 2026-11-29)', async () => {
+  const requests = [];
+  const valid = {
+    decision: 'ready', message: 'Review the story.',
+    refinedPrompt: 'A lion leaps out of a cinema screen into the aisle, roars at the ducking audience, then flickers into static and vanishes from the aisle.',
+    hook: 'A lion leaps out of a cinema screen.', mustShow: 'x', obstacle: 'The crowded aisle blocks the lion.',
+    turn: 'The headset glitches and the lion flickers.', ending: 'The aisle is empty and people sit up.', question: '', choices: [],
+  };
+  const first = { ...valid, obstacle: 'The lion must appear within the same 15-second window.',
+    turn: 'Use a real lion in a motion-controlled harness with a projection overlay.' };
+  const refiner = createIdeaRefiner({ fetchImpl: async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return localModel(requests.length === 1 ? first : valid)(url, options);
+  } });
+  const result = await refiner.refine({ prompt: 'A lion jumps out of a cinema screen', look: 'custom' });
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].messages.at(-1).content, /obstacle must describe the story/);
+  assert.equal(result.turn, valid.turn);
+});

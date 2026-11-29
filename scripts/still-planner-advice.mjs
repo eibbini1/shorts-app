@@ -42,3 +42,29 @@ export function stillAdviceFor(rows, text) {
     rows.some((row) => row?.shotType === shotType && typeof row.reason === 'string' && pattern.test(row.reason))
       ? [{ id, shotType, advice }] : []);
 }
+
+// Passing still prompts (storage/learning/still-recipes.jsonl, written by still_lessons.py) as structure examples
+// for the planner. Clean recipes only (not auto-repaired), newest first, same shot type as the beat.
+export async function readStillRecipes(directory = process.env.STILL_LESSONS_DIR || defaultDirectory) {
+  let file;
+  try {
+    file = await open(join(directory, 'still-recipes.jsonl'));
+    const text = await file.readFile('utf8');
+    return text.split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+  } catch {
+    return [];
+  } finally {
+    await file?.close();
+  }
+}
+
+export function recipesFor(rows, text, limit = 2) {
+  const shotType = types.find(([, pattern]) => pattern.test(text))?.[0];
+  if (!shotType) return [];
+  const seen = new Set();
+  return rows.filter((row) => row?.shotType === shotType && !row.repaired && typeof row.prompt === 'string')
+    .reverse()
+    .filter((row) => { const key = row.prompt.slice(0, 80); if (seen.has(key)) return false; seen.add(key); return true; })
+    .slice(0, limit)
+    .map((row) => ({ shotType, prompt: row.prompt.split('\n\nAutomatic frame correction')[0].slice(0, 420) }));
+}

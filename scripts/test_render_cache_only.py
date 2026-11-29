@@ -158,8 +158,11 @@ class StillReviewRetryTests(unittest.TestCase):
         self.assertEqual(generated[0][1], 1200 + 7919)
         self.assertIn('Golden Halloumi with Hot Honey', prompt)
         self.assertIn('Cut the halloumi into even slabs', prompt)
-        self.assertIn('bread, not cheese', prompt)
+        # The rejection reason is logged for learning, not sent to FLUX (it describes the wrong picture
+        # in negative terms, which Klein cannot use).
+        self.assertNotIn('bread, not cheese', prompt)
         self.assertEqual(len(repaired), 1)
+        self.assertIn('bread, not cheese', repaired[0][2])
 
     def test_unavailable_vision_gate_does_not_waste_more_image_generations(self):
         generated = []
