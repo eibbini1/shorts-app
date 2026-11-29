@@ -76,8 +76,9 @@ test('replaces generic action placeholders with the named protagonist', () => {
   assert.equal(result.status,'repaired');
   assert.match(shots[0].motionPrompt,/Pineapple pizza comes out golden on a board/);
   assert.match(shots[0].motionPrompt,/A hand pulls the pineapple pizza from the oven/);
-  assert.match(shots[0].motionPrompt,/Starting state: Pineapple pizza rests inside the glowing oven/);
-  assert.match(shots[0].motionPrompt,/Visible end state: Golden pineapple pizza rests on a wooden board/);
+  // LTX: only the change is described; the start state is the still itself.
+  assert.doesNotMatch(shots[0].motionPrompt,/Starting state:/);
+  assert.match(shots[0].motionPrompt,/Then the movement ends: Golden pineapple pizza rests on a wooden board/);
   assert.doesNotMatch(shots[0].motionPrompt,/the subject/i);
 });
 

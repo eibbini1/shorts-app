@@ -53,6 +53,29 @@ Lightricks' own image-to-video enhancer prompt shipped with our runtime:
 - `create-flux-image.py` sends FLUX the emphasis line **first** (Klein weighs early words most); the vision model's
   rejection reason is logged to `storage/learning/still-rejections.jsonl` and is never sent to FLUX.
 
+## Planner and idea refiner (local LLMs)
+
+- Default planner: local Gemma 3 12B (`gemma-local`, mlx). `scripts/gemma_worker.py` keeps it loaded for a whole draft
+  (`mlx_lm.server` fails in this runtime: "There is no Stream(gpu, 0) in current thread"). `SHORTS_GEMMA_WORKER=0`
+  restores one process per call; any worker error falls back automatically.
+- Planner comparison on the lion idea, same refined brief (2026-11-29, 16 GB Mac under swap pressure):
+  Gemma 3 12B 449 s, three distinct beats; qwen3:8b 241 s, failed (reached the ending in beat 2);
+  qwen3.5:4b 133 s, story collapsed (whole action in shot 1, repeated later) and invented a wet street in a cinema.
+  Keep Gemma as default; the smaller models are faster but not reliable planners.
+- Idea refiner: qwen3:8b with a JSON schema. Retries must say exactly what is wrong (word target, the offending words);
+  a bare field name made the model return the same answer.
+- Shot JSON calls run at temperature 0.2 (outline 0.35/0.45). Rules sent to the planner live in `data/master-prompts.json`
+  (`stillPrompt`, `motionPrompt`, `visualChecks`). Never put concrete food or prop examples there: the model copies them.
+- Passing still prompts of the same shot type (`storage/learning/still-recipes.jsonl`) are given to food stories as
+  structure examples (`SHORTS_STILL_RECIPES=0` turns this off).
+
+## Vision gate (qwen3-vl:4b)
+
+- One yes/no per question, temperature 0, JSON answer (prompt version 16).
+- Skipped and reported, never asked: non-visual (taste, smell, warmth) and subjective checks (believable, convincing,
+  realistic, quality, luxury, resolution, CGI).
+- mustNotShow items must be plausible mistakes in this scene; never forbid something the shot needs.
+
 ## Kitchen studio
 
 One kitchen stays fixed; the food changes. `data/studios/luxury-kitchen.json` holds the set, lighting, lens,

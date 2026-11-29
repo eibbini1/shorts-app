@@ -111,7 +111,9 @@ function sceneTransition(shot) {
   const before = String(shot.sceneState?.before || '').trim().replace(/[.!?]+$/, '');
   const after = String(shot.sceneState?.after || '').trim().replace(/[.!?]+$/, '');
   if (!before || !after || before.length + after.length > 420) return '';
-  return `Starting state: ${before}. Visible end state: ${after}. `;
+  // LTX describes only what changes: the first frame already shows the start, so only the end state is named,
+  // as prose (the old "Starting state: ... Visible end state: ..." labels reached the motion model verbatim).
+  return `Then the movement ends: ${after}. `;
 }
 
 /** Keep recognized user-requested physical-action clauses in storyboard order. */

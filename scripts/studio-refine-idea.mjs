@@ -102,7 +102,7 @@ function nonFoodBeatProblems(value, requestedEnding) {
       problems.push(prefix + 'ending needs a visible action that brings about the payoff');
     }
     // A still or a clip cannot show a feeling or a sound (LTX i2v rules: visual only, no emotions).
-    if (!requestedEnding && /\b(?:sound of|only the sound|echo of|fear|feeling|emotion|lingering)\b/i.test(row.ending)) {
+    if (!requestedEnding && /\b(?:sound of|only the sound|echo of|fear|feeling|emotion|lingering|to the touch|feels?)\b/i.test(row.ending)) {
       problems.push(prefix + 'ending must be a visible final image, not a sound or a feeling (for example: the empty aisle with people slowly sitting up)');
     }
     return problems;

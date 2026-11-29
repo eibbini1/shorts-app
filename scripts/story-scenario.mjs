@@ -5,7 +5,7 @@ import {promisify} from 'node:util';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
 import {scenarioSettings, verifyScenario} from './scenario-schema.mjs';
-import {readStillAdvice, stillAdviceFor} from './still-planner-advice.mjs';
+import {readStillAdvice, readStillRecipes, recipesFor, stillAdviceFor} from './still-planner-advice.mjs';
 import {ingredientContract, outlineIngredientText, shotIngredientText} from './planner-ingredient-fidelity.mjs';
 import {validateFixedBeats} from './fixed-story-beats.mjs';
 import {normalizeShot} from './shot-normalize.mjs';
@@ -337,11 +337,17 @@ function fallbackNarration(beat){
   if(label.includes('setback')||label.includes('complication')||label.includes('obstacle')) return `The obstacle blocks the next step.`;
   if(label.includes('new plan')) return `A safer new plan takes shape.`;
   if(label.includes('action')||label.includes('attempt')) return `${protagonist} puts the plan into motion.`;
-  if(label.includes('hook')||label.includes('goal')) return `${firstClause(protagonist,6)} begins the journey.`;
+  // The opening action itself, not "X begins the journey" (clockmaker test, 2026-11-29).
+  const opening=firstClause(creativeBrief.hookImage||outline.hook||'',12).replace(/[.!?]+$/,'');
+  if(label.includes('hook')||label.includes('goal')) return opening?`${opening.charAt(0).toUpperCase()}${opening.slice(1)}.`:`${firstClause(protagonist,6)} begins the journey.`;
   return `One journey leads toward ${goal}.`;
 }
 const stillAdviceEnabled=process.env.SHORTS_STILL_ADVICE==='1';
 const stillAdviceRows=stillAdviceEnabled?await readStillAdvice():[];
+// Food stories only: every stored recipe is a food still, and example text bleeds into other subjects
+// (a burger check appeared in a lion plan, 2026-11-29). SHORTS_STILL_RECIPES=0 turns this off.
+const stillRecipeRows=foodProcess&&process.env.SHORTS_STILL_RECIPES!=='0'?await readStillRecipes():[];
+let stillRecipesUsed=0;
 const stillAdviceUsed=new Map();
 function shotInstruction(beat,minWords,maxWords){
   return `Write ONE shot for ONE specific story beat. ${masterPrompts.shot} ${masterPrompts.stillPrompt||''} ${masterPrompts.motionPrompt||''} ${masterPrompts.visualChecks||''} ${masterPrompts.footage} ${masterPrompts.sound} ${subjectRules} ${briefRules} ${motionGuidance} Follow the beat directive literally. Keep the same subject, location, props and lighting progression from the outline. Do not include any event assigned to a later beat. The imagePrompt depicts the START of one distinct physical event, not its finished result, and must visually match sceneState.before; never show the result of this shot's action in its first frame. The motionPrompt must name the subject and describe a physical start, visible action and changed end state; include one camera behaviour (one move tracking that action, or the camera holding still) in a single continuous take. No camera-only pans or zooms over a static pose, no cut or montage. sceneState.before must exactly copy previousSceneState.after when one is supplied; for the first shot, sceneState.before must be a short concrete string describing the initial visible state, never null or omitted. sceneState.action must describe this shot's visible physical movement; sceneState.after describes the visible result. Keep these states concise and concrete so the next shot can continue from them. visualChecks are only for reviewing the first-frame image: mustShow and mustNotShow name facts visible in that image, and each questions item is a yes/no question answerable from one still. Use one to three concise items per visualChecks array and never exceed five items in mustShow, mustNotShow, or questions. Never ask whether motion is smooth, an action is completed, or sound is audible; those cannot be judged from a still. Do not ask a vision model to identify a specific cheese or ingredient by appearance when that cannot be distinguished visually. Narration should be one speakable specific sentence, ideally ${Math.min(maxWords,Math.max(minWords,Math.ceil(beat.seconds*1.8)))} to ${maxWords} words for this ${beat.seconds}-second shot; a shorter line is acceptable only if the scene has a sound-led pause. For the hook, name the exact subject and a visible action, then add a truthful quantity, contrast, or question if natural; do not invent a fact. No unsupported facts or generic mood-only phrases. ${soundRule} Output only JSON.`;
@@ -381,7 +387,7 @@ for(let i=0;i<count;i++){
     shot=batchCandidate??await ask(shotSchema,
       shotInstruction(beat,minWords,maxWords),
       {topic,style:args.values.style,creativeBrief,outline,beat,directive:fixedBeats?fixedBeats[i].action:beatDirective(beat),fixedSceneState:fixedBeats?.[i],
-        previousSceneState:shots.at(-1)?.sceneState||null,reviewedShotExamples,
+        previousSceneState:shots.at(-1)?.sceneState||null,reviewedShotExamples,...(()=>{const examples=recipesFor(stillRecipeRows,[beat.label,beatDirective(beat)].join(' '));stillRecipesUsed+=examples.length?1:0;return examples.length?{passingStillExamples:{note:'imagePrompts that passed the vision gate for this shot type. Copy their structure (order, light, lens, framing); never copy their food, props or set.',examples}}:{};})(),
         ...(advice.length?{observedStillFailureAdvice:advice.map(item=>item.advice)}:{}),
         previousShots:shots.map((item,j)=>({beat:beats[j].label,imagePrompt:item.imagePrompt,motionPrompt:item.motionPrompt,sceneState:item.sceneState})),
         correction:attempt>1?`The last answer repeated a scene, relied on a camera-only move, included a cut, changed the subject, broke the scene-state chain, used an unsupported ASMR cue, or had unsuitable narration. The narration MUST contain ${minWords} to ${maxWords} words in one natural sentence. Copy previousSceneState.after exactly into sceneState.before. Give the focal subject one specific visible physical action and a changed end state; a pan, zoom, or camera track alone does not count. ${audioChoice==='asmr'?'The sound field must contain a supported Foley cue word from the list in the instructions; do not write only a generic sound such as rumble.':''} ${subjectRules} Make this beat visibly distinct and speakable.`:undefined});
@@ -402,8 +408,10 @@ for(let i=0;i<count;i++){
       if(issues.includes('narration')){
         // Trim the model's own line first; the generic fallback is the last resort (2026-11-29: every lion beat lost
         // its narration to a placeholder because the model's line was a few words too long).
-        const narrationOk=value=>{const n=value.split(/\s+/).length;return n>=minWords&&n<=maxWords&&!fragmentEnd.test(value)&&!seenNarration.some(other=>similar(other,value,0.85));};
-        const trimmed=shortenNarration(shot.narration,beat.seconds);
+        const narrationOk=value=>{const n=value.split(/\s+/).length;return n>=minWords&&n<=maxWords&&!fragmentEnd.test(value)&&!/\b\w+['’]s\W*$/.test(value)&&!seenNarration.some(other=>similar(other,value,0.85));};
+        // Prefer the last complete clause within the limit ("... cracks the shell, revealing a glimpse" -> "... cracks the shell.").
+        const clauseCut=value=>{const n=value.split(/\s+/).length;if(n<=maxWords) return value;const cut=value.split(/\s+/).slice(0,maxWords).join(' ');const at=cut.lastIndexOf(',');return at>0&&cut.slice(0,at).split(/\s+/).length>=minWords?cut.slice(0,at).trim()+'.':shortenNarration(value,beat.seconds);};
+        const trimmed=clauseCut(shot.narration);
         const reason=seenNarration.some(value=>similar(value,shot.narration,0.85))?'repeats an earlier line':words>maxWords?`${words} words, limit ${maxWords}`:words<minWords?`${words} words, minimum ${minWords}`:'ends mid-phrase';
         if(narrationOk(trimmed)){
           shot.narration=trimmed;
@@ -442,7 +450,7 @@ for(let i=0;i<count;i++){
   const narration=shot.narration;
   const identity=foodProcess?`${outline.title||storySubject}. `:'';
   let image=issues.includes('image')
-    ?`${identity}Start frame: show the named subject and any props it uses poised immediately before this beat: ${action}. Same ${outline.protagonist} in ${outline.setting}. ${args.values.style}.`
+    ?`${identity}${String(shot.sceneState?.before||'').trim().replace(/[.!?]+$/,'')||`${outline.protagonist.replace(/[.!?]+$/,'')}, just before this beat`}. The setting is ${outline.setting.replace(/[.!?]+$/,'').replace(/^./,c=>c.toLowerCase())}. Style: ${args.values.style}.`
     :`${identity}${shot.imagePrompt}${/consistent subject/i.test(shot.imagePrompt)?'':` Consistent subject: ${outline.protagonist.replace(/[.!?]+$/,'')}.`} Visual style: ${args.values.style}.`;
   const actor=foodProcess?'The chef':outline.protagonist;
   const focus=foodProcess?'the food':'the subject';
@@ -558,7 +566,7 @@ const creativeSignature={
   set:outline.setting,
   hookPattern:hookOverlay?.patternId||creativeBrief.hookImage||outline.hook,
 };
-const saved={schemaVersion:1,...(fixedBeats?{fixedBeatCount:fixedBeats.length}:{}),...(batchEnabled?{batchPlanning:{schemaValid:batchShots.filter(Boolean).length,accepted:batchAccepted}}:{}),...(stillAdviceUsed.size?{stillPlannerAdvice:[...stillAdviceUsed.values()]}:{}),...(hookOverlay?{hookOverlay}:{}),...(shotRecipes?{shotRecipes}:{}),status:'review-required',settings,model,promptPackVersion:masterPrompts.version,creativeBrief,...(motionPack?{motionPackId:motionPack.id}:{}),creativeSignature,topic,style:args.values.style,requestedEnding:visualEnding||null,requestedEndingOriginal:args.values.ending||null,totalSeconds:settings.seconds,storyArc:{protagonist:outline.protagonist,setting:outline.setting,goal:outline.goal,obstacle:outline.obstacle,turn:outline.turn,visualBible:outline.visualBible,beats},qualityChecks:{exactTiming:true,uniquePromptText:true,narrationFits:true,endingLockedFromUser:endingLocked,hookActionCoverage:hookActionCoverage.status,requiredActionCoverage:requestedActionCoverage.status,requiredActionInsertions:requestedActionCoverage.inserted.length,preflightPromptFixes,rewrites:rewriteCount,fieldsNeedingRepair:fallbackCount,reviewedShotExamplesUsed:reviewedShotExamples.length},plan};
+const saved={schemaVersion:1,...(fixedBeats?{fixedBeatCount:fixedBeats.length}:{}),...(batchEnabled?{batchPlanning:{schemaValid:batchShots.filter(Boolean).length,accepted:batchAccepted}}:{}),...(stillAdviceUsed.size?{stillPlannerAdvice:[...stillAdviceUsed.values()]}:{}),...(hookOverlay?{hookOverlay}:{}),...(shotRecipes?{shotRecipes}:{}),status:'review-required',settings,model,promptPackVersion:masterPrompts.version,creativeBrief,...(motionPack?{motionPackId:motionPack.id}:{}),creativeSignature,topic,style:args.values.style,requestedEnding:visualEnding||null,requestedEndingOriginal:args.values.ending||null,totalSeconds:settings.seconds,storyArc:{protagonist:outline.protagonist,setting:outline.setting,goal:outline.goal,obstacle:outline.obstacle,turn:outline.turn,visualBible:outline.visualBible,beats},qualityChecks:{exactTiming:true,uniquePromptText:true,narrationFits:true,endingLockedFromUser:endingLocked,hookActionCoverage:hookActionCoverage.status,requiredActionCoverage:requestedActionCoverage.status,requiredActionInsertions:requestedActionCoverage.inserted.length,preflightPromptFixes,rewrites:rewriteCount,fieldsNeedingRepair:fallbackCount,reviewedShotExamplesUsed:reviewedShotExamples.length,passingStillExampleBeats:stillRecipesUsed},plan};
 await mkdir('drafts/generated',{recursive:true});
 const file=`drafts/generated/${id}.local-scenario.json`;
 await writeFile(file,JSON.stringify(saved,null,2)+'\n',{flag:'wx'});

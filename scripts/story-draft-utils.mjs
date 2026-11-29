@@ -83,7 +83,8 @@ export function lockRequestedEnding(shot, requested) {
   let motion = shot.motionPrompt;
   if (state?.after && state.after !== sentence) {
     const oldEnd = state.after.trim().replace(/[.!?؟]+$/u, '');
-    motion = motion.replace(`Visible end state: ${oldEnd}.`, '').trim();
+    motion = motion.replace(`Visible end state: ${oldEnd}.`, '')
+      .replace(`Then the movement ends: ${oldEnd}.`, '').trim();
   }
   shot.motionPrompt = clipLine(`${instruction} ${motion.replaceAll(instruction, '').trim()}`.trim());
   if (state) {
