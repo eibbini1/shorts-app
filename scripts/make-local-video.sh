@@ -94,10 +94,10 @@ if [[ -z "$scenario" ]]; then
   [[ -z "$answers" ]] || brief_args+=(--answers "$answers")
   scenario="$(python3 scripts/director-brief.py "${brief_args[@]}")"
   [[ -f "$scenario" ]] || { gate_event brief blocked no-scenario 3; echo 'The director brief did not save a scenario.' >&2; exit 3; }
-  if [[ -n "$studio" ]]; then
-    # Master-prompt pass: studio set, lighting, lens, camera move, mood and kitchen plate per shot (docs/MASTER_PROMPTS.md).
-    python3 scripts/refine-prompts.py "$scenario" --studio "$studio" --in-place || { gate_event prompt-refine blocked refine-failed 3; echo 'Prompt refinement failed.' >&2; exit 3; }
-  fi
+  # Master-prompt pass for every draft (docs/MASTER_PROMPTS.md): FLUX/LTX rules always; studio set, lighting,
+  # lens, camera move, mood and kitchen plate only when a studio is chosen.
+  refine_args=("$scenario" --in-place); [[ -z "$studio" ]] || refine_args+=(--studio "$studio")
+  python3 scripts/refine-prompts.py "${refine_args[@]}" || { gate_event prompt-refine blocked refine-failed 3; echo 'Prompt refinement failed.' >&2; exit 3; }
   echo "Review the shot plan: $scenario"
   python3 - "$scenario" <<'PY'
 import json,sys

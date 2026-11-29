@@ -150,3 +150,16 @@ test('everyday movement verbs from non-food ideas count as visible action, stati
   assert.equal(hasVisiblePhysicalAction('The cape flutters and billows in the wind'), true);
   assert.equal(hasVisiblePhysicalAction('The hero stands tall'), false);
 });
+
+test('non-food verbs count for the first requested action; determiner+adjective does not (2026-11-29)', () => {
+  assert.equal(firstRequestedActionClause('a paper boat sails down a gutter, past puddles, and drops into a storm drain'),
+    'a paper boat sails down a gutter');
+  assert.equal(firstRequestedActionClause('A robot at an empty greenhouse'), '');
+});
+
+test('hook insertion does not glue a punctuated subject to a leading "and"', () => {
+  const shots = [{ imagePrompt: 'A boat in a gutter.', motionPrompt: 'Rain falls.', sceneState: { before: 'A boat floats.', action: 'It drifts.', after: 'It nears a drain.' } }];
+  preserveOpeningHook(shots, 'and drops into a storm drain', 'A small paper boat.');
+  assert.doesNotMatch(shots[0].motionPrompt, /\.\s+and\b|boat\.\s+and/);
+  assert.match(shots[0].motionPrompt, /^A small paper boat drops into a storm drain\./);
+});

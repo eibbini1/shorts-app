@@ -52,8 +52,13 @@ function actionTokens(value) {
   const text = String(value || '')
     .replace(/\b(?:required user action must be visible in this shot|opening hook must visibly perform the requested first action):[^.!?]*(?:[.!?]|$)/gi, '');
   const words = text.toLowerCase().match(/[a-z]+/g) || [];
+  const DETERMINERS = new Set(['a', 'an', 'the', 'this', 'that', 'his', 'her', 'their', 'its', 'my', 'your']);
   return words.flatMap((word, index) => {
-    const found = [...roots(word)].find((root) => ACTIONS.has(root));
+    // Both verb lists: with food verbs only, "a paper boat sails down ..., and drops into a drain" made
+    // "drops" the first requested action and the hook skipped the boat sailing (2026-11-29).
+    const found = [...roots(word)].find((root) => ACTIONS.has(root) || MORE_ACTIONS.has(root));
+    // After a determiner a word from the wider list is usually a noun or adjective ("an empty greenhouse").
+    if (found && !ACTIONS.has(found) && DETERMINERS.has(words[index - 1])) return [];
     if (found) return [found];
     return /^(?:plate|plates|plating)$/.test(word) && PLATE_OBJECTS.has(words[index + 1]) ? ['place'] : [];
   });
@@ -70,9 +75,13 @@ function actionCovered(action, clause, motion) {
     || (EXIT_ACTIONS.has(action) && EXIT_PHRASE.test(clause) && EXIT_PHRASE.test(motion));
 }
 
+// "A small paper boat." + "and drops into a drain" once became "A small paper boat. and drops into a drain".
+const cleanSubject = (subject) => String(subject || '').trim().replace(/[.!?,;:]+$/, '');
+
 function subjectAction(clause, subject) {
-  const action = clause.trim().replace(/[.!?]+$/, '');
-  return subject && !action.toLowerCase().includes(subject.toLowerCase()) ? `${subject} ${action}` : action;
+  const action = clause.trim().replace(/[.!?]+$/, '').replace(/^(?:and|then|and then|but)\s+/i, '');
+  const who = cleanSubject(subject);
+  return who && !action.toLowerCase().includes(who.toLowerCase()) ? `${who} ${action}` : action;
 }
 
 function firstFramePrompt(shot, subject, clause) {
@@ -119,7 +128,7 @@ export function preserveRequestedActions(shots, requestedText, subject = '') {
     if (!positions.length) {
       const target = Math.min(shots.length - 1, Math.floor(clauseIndex * shots.length / clauses.length));
       const action = subjectAction(clause, subject);
-      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${subject || 'the subject'} and any prop it uses visible; show the change caused by the action in one continuous take.`;
+      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${cleanSubject(subject) || 'the subject'} and any prop it uses visible; show the change caused by the action in one continuous take.`;
       shots[target].imagePrompt = firstFramePrompt(shots[target], subject, clause);
       inserted.push({ clause, shot: target + 1 });
       const refreshed = actionTokens(shots[target].motionPrompt);
@@ -141,7 +150,7 @@ export function preserveOpeningHook(shots, hookText, subject = '') {
   const missing = [...new Set(actionTokens(hook))].filter((action) => !actionCovered(action, hook, shots[0].motionPrompt));
   if (!missing.length && !GENERIC_SUBJECT.test(shots[0].motionPrompt)) return { status: 'verified' };
   const action = subjectAction(hook, subject);
-  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${subject || 'the subject'} and any prop it uses visible through the action in one continuous take.`;
+  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${cleanSubject(subject) || 'the subject'} and any prop it uses visible through the action in one continuous take.`;
   shots[0].imagePrompt = firstFramePrompt(shots[0], subject, hook);
   if (!missing.every((action) => actionTokens(shots[0].motionPrompt).includes(action))) {
     throw new Error(`Could not preserve the opening hook in shot 1: ${hook}`);

@@ -93,21 +93,37 @@ export function lockRequestedEnding(shot, requested) {
   }
 }
 
+const LOCK_END = 'Recurring subjects keep this exact design in every shot unless the story changes them.';
+
+// Model retries can echo the preceding shot's generated identity wrapper (current or older wording,
+// possibly cut off at the end). Remove only that known wrapper.
+export function stripIdentityLock(value) {
+  return String(value || '')
+    .replace(/Shared visual identity reference for every scene:[\s\S]*?(?:Do not redesign recurring subjects between shots unless the story explicitly changes them|Recurring subjects keep this exact design in every shot unless the story changes them)\./g, '')
+    .replace(/Shared visual identity reference for every scene:[\s\S]*$/, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/** Motion prompts get no identity wrapper. Lightricks' image-to-video rules: the first frame already fixes the
+ * look; "Don't reiterate established visual details. Inaccurate descriptions may cause scene cuts." */
+export function applyMotionContinuity(prompt, requiredAction = '') {
+  const action = stripIdentityLock(requiredAction);
+  let content = stripIdentityLock(prompt);
+  if (action && !content.includes(action)) content = action + ' ' + content;
+  if (!content.trim()) throw new Error('The shot has no motion content after removing repeated identity instructions.');
+  return clipLine(content, 1000);
+}
+
 export function applyVisualIdentityLock(prompt, protagonist, visualBible, requiredContent = '') {
   const subject = String(protagonist || '').trim().slice(0, 120);
   const identity = String(visualBible || '').trim().slice(0, 360);
   if (!subject || !identity) throw new Error('A shared visual identity reference needs a subject and visual bible.');
-  // Model retries can echo the preceding shot's generated identity wrapper.
-  // Remove only that known wrapper, including a trailing wrapper cut off by the model.
-  const stripLock = value => String(value || '')
-    .replace(/Shared visual identity reference for every scene:[\s\S]*?Do not redesign recurring subjects between shots unless the story explicitly changes them\./g, '')
-    .replace(/Shared visual identity reference for every scene:[\s\S]*$/, '')
-    .replace(/\s+/g, ' ').trim();
-  const action = stripLock(requiredContent);
-  let content = stripLock(prompt);
+  const action = stripIdentityLock(requiredContent);
+  let content = stripIdentityLock(prompt);
   if (action && !content.includes(action)) content = action + ' ' + content;
   if (!content.trim()) throw new Error('The shot has no visual content after removing repeated identity instructions.');
-  const lock = `Shared visual identity reference for every scene: ${subject}. ${identity}. Preserve the same defining face, hair, clothing, accessories and proportions for characters, and the same shape, color, material, size and distinctive markings for objects. Do not redesign recurring subjects between shots unless the story explicitly changes them.`;
+  // Positive wording only: FLUX.2 Klein has no negative prompts (docs/MASTER_PROMPTS.md).
+  const lock = `Shared visual identity reference for every scene: ${subject}. ${identity}. Preserve the same defining face, hair, clothing, accessories and proportions for characters, and the same shape, color, material, size and distinctive markings for objects. ${LOCK_END}`;
   // The shot action gets the first 650 characters. Identity uses the remaining budget.
   const visual = clipLine(content, 650);
   const remaining = 1000 - visual.length - 1;

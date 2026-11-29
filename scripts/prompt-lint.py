@@ -13,14 +13,14 @@ import json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still_lessons
-from look_profiles import default_studio_for, min_prompt_score_for
+from look_profiles import default_studio_for, is_food_scenario, min_prompt_score_for
 
 NEG = re.compile(r"\b(no|not|without|never)\s+(faces?|text|logos?|people|labels?|watermarks?)\b", re.I)
 ANY_NEG = re.compile(r"(?:^|[.,;:]\s*)(?:no|not|without|never|avoid)\b", re.I)
 # FLUX.2 Klein guide (docs.bfl.ai, checked 2026-11-16): lighting is "the most important element";
 # name source, quality, direction and temperature. Two of the four is the minimum here.
 LIGHT_PARTS = {
-    "source": re.compile(r"\b(window|daylight|sun\w*|lamp|candle\w*|oven light|natural light|ambient|practical)\b", re.I),
+    "source": re.compile(r"\b(window|daylight|sun\w*|lamp|candle\w*|oven light|natural light|ambient|practical|neon|street ?lights?|lamplight|moon\w*|headlights?|spotlights?|projector|screen light|softbox|key light|firelight|lantern)\b", re.I),
     "quality": re.compile(r"\b(soft|hard|harsh|diffused|direct|gentle|low[- ]key)\b", re.I),
     "direction": re.compile(r"\b(side|back\w*|overhead|rim|top[- ]?light|from (?:the )?(?:left|right|behind|above))\b", re.I),
     "temperature": re.compile(r"\b(warm|cool|golden|amber|blue|tungsten)\b", re.I),
@@ -50,7 +50,7 @@ def words(t):
     return len(re.findall(r"[A-Za-z0-9'-]+", t))
 
 
-def score_image(p, subject_hint):
+def score_image(p, subject_hint, food=True):
     c, notes = 100, []
     n = words(p)
     if n < 30:
@@ -61,7 +61,7 @@ def score_image(p, subject_hint):
         c -= 10; notes.append("[G] over 300 words")
     first = p[:140].lower()
     if subject_hint and not any(w in first for w in subject_hint):
-        c -= 15; notes.append("[G] the food subject is not in the first ~25 words (earlier words weigh more)")
+        c -= 15; notes.append("[G] the main subject is not in the first ~25 words (earlier words weigh more)")
     if NEG.search(p):
         c -= 10; notes.append("[G] negation ('no faces/text/logos'): describe what you want instead, e.g. 'hands only, clean surface'")
     if re.search(r"\b(do not|don't|avoid|never)\b", p, re.I):
@@ -77,7 +77,7 @@ def score_image(p, subject_hint):
         c -= 10; notes.append(f"[G] lighting names only {lit or 'nothing'}; give source, quality, direction and warmth (e.g. 'soft warm window light from the left')")
     if not LENS.search(p):
         c -= 6; notes.append("[G] no camera/depth-of-field cue")
-    if not re.search(r"\b(macro|close|fill(?:s|ing) most of the frame)\b", p, re.I):
+    if food and not re.search(r"\b(macro|close|fill(?:s|ing) most of the frame)\b", p, re.I):
         c -= 6; notes.append("[H] food is not close: say the food is close and fills most of the frame")
     return max(c, 0), notes
 
@@ -89,7 +89,7 @@ def restated(motion, image):
     return sorted(content(motion) & content(image))
 
 
-def score_motion(p, secs, image_prompt=''):
+def score_motion(p, secs, image_prompt='', food=True):
     c, notes = 100, []
     n = words(p)
     need = max(int(secs * 8), 25)
@@ -106,7 +106,7 @@ def score_motion(p, secs, image_prompt=''):
         c -= 15; notes.append("[G] chaotic physics words (splash/burst): risk of artifacts; prefer ribbon/pour/drip")
     if READ_TEXT.search(p):
         c -= 10; notes.append("[G] readable text/logo wording is unreliable")
-    if not re.search(r"\b(push(?:es)?[- ]in|zoom|close)\b", p, re.I):
+    if food and not re.search(r"\b(push(?:es)?[- ]in|zoom|close)\b", p, re.I):
         c -= 6; notes.append("[H] motion is not close on the food: add a slow push in, or a close fixed view")
     if p.count("\n") or p.count(";") > 2:
         c -= 5; notes.append("[G] write one flowing paragraph")
@@ -138,7 +138,7 @@ def score_motion(p, secs, image_prompt=''):
     return max(c, 0), notes
 
 
-def story_score(plan, style, mode="voiced"):
+def story_score(plan, style, mode="voiced", food=True):
     shots = plan['shots']
     c, notes = 100, []
     narr = [s['narration'] for s in shots]
@@ -158,10 +158,10 @@ def story_score(plan, style, mode="voiced"):
     shared = set.intersection(*sets) if sets else set()
     if len(shared) < 8:
         c -= 15; notes.append(f"[H] only {len(shared)} shared descriptor words across shots; repeat set/prop/lighting words for continuity")
-    if len(shots) >= 4 and not any(re.search(r'top-down|overhead|straight down|flat lay|looking down', s['imagePrompt'], re.I) for s in shots):
+    if food and len(shots) >= 4 and not any(re.search(r'top-down|overhead|straight down|flat lay|looking down', s['imagePrompt'], re.I) for s in shots):
         c -= 10; notes.append('[H] no top-down shot: recipe films need at least one overhead view of the food')
     first = set(re.findall(r'[a-z]{4,}', (shots[0]['imagePrompt'] + ' ' + shots[0]['motionPrompt']).lower()))
-    if not asmr and len({w for w in re.findall(r'[a-z]{4,}', end.lower())} & first) < 2:
+    if food and not asmr and len({w for w in re.findall(r'[a-z]{4,}', end.lower())} & first) < 2:
         c -= 10; notes.append('[H] shot 1 does not show the finished dish: open on the payoff as the hook')
     if len(shots) < 4 and sum(s['seconds'] for s in shots) >= 12:
         c -= 8; notes.append('[H] fewer than 4 shots in 12+ s: cuts every ~3 s hold attention better than 5 s shots')
@@ -171,12 +171,12 @@ def story_score(plan, style, mode="voiced"):
     if avg > 4:
         c -= 10; notes.append(f'[R] shots average {avg:.1f} s: references cut every 1.5-4 s; split long shots')
     noact = [i + 1 for i, s in enumerate(shots) if not re.search(r'\b(hands?|fingers?|chopsticks|fork|spoon|tongs|spatula|skewer)\b', s['motionPrompt'], re.I)]
-    if noact:
+    if food and noact:
         c -= 8; notes.append(f'[R] shots {noact} show no hand or utensil acting on the food: every shot needs one visible action')
     far = [i + 1 for i, s in enumerate(shots) if not re.search(r'\b(macro|close|fill(?:s|ing) most of the frame)\b', s['imagePrompt'], re.I)]
-    if far:
+    if food and far:
         c -= 8; notes.append(f'[R] shots {far} are not framed close: the food must fill most of the frame in every shot')
-    if not re.search(r'toward the camera|lifts?|slides?|pours?|stretch|twirl|breaks? open|cut', shots[-1]['motionPrompt'], re.I):
+    if food and not re.search(r'toward the camera|lifts?|slides?|pours?|stretch|twirl|breaks? open|cut', shots[-1]['motionPrompt'], re.I):
         c -= 8; notes.append('[R] final shot has no reveal action (lift toward camera, cut open, pour, stretch)')
     if not asmr and not any(k in narr[-1].lower() for k in ("save", "follow", "try", "next", "tonight", "?")):
         c -= 5; notes.append("[H] final line has no save/follow/try call to action")
@@ -198,12 +198,13 @@ def lint(path):
     title = plan.get('title', Path(path).stem)
     subj = [w for w in re.findall(r"[a-z]{3,}", title.lower()) if w not in ('and', 'the', 'with')]
     rows, total = [], []
+    food = is_food_scenario(d)  # food-film [R]/[H] rules do not apply to night, cartoon or custom stories
     for i, s in enumerate(plan['shots'], 1):
-        ic, inotes = score_image(s['imagePrompt'], subj)
-        mc, mnotes = score_motion(s['motionPrompt'], s['seconds'], s.get('imagePrompt', ''))
+        ic, inotes = score_image(s['imagePrompt'], subj, food)
+        mc, mnotes = score_motion(s['motionPrompt'], s['seconds'], s.get('imagePrompt', ''), food)
         rows.append(dict(shot=i, image=ic, motion=mc, notes=inotes + mnotes + lesson_notes(s['imagePrompt'])))
         total += [ic, mc]
-    sc, snotes = story_score(plan, d.get('style', ''), d.get('settings', {}).get('presentationMode', 'voiced'))
+    sc, snotes = story_score(plan, d.get('style', ''), d.get('settings', {}).get('presentationMode', 'voiced'), food)
     avg = sum(total) / len(total)
     return dict(file=Path(path).name, title=title, prompt_avg=round(avg), story=sc, overall=round(0.7 * avg + 0.3 * sc), shots=rows, story_notes=snotes)
 
