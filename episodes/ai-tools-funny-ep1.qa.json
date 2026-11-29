@@ -1,0 +1,73 @@
+{
+  "video": "/Users/eibbini/Documents/shorts-app/storage/episodes/ai-tools-funny-ep1/ai-tools-funny-ep1-final.mp4",
+  "checkedAt": "2026-11-04T08:53:15.817Z",
+  "passed": true,
+  "results": [
+    {
+      "name": "orientation",
+      "ok": true,
+      "hard": true,
+      "note": "720x1280 (portrait)"
+    },
+    {
+      "name": "duration",
+      "ok": true,
+      "hard": true,
+      "note": "30.3 s (limit 180 s; best retention 13 to 40 s)"
+    },
+    {
+      "name": "audio track",
+      "ok": true,
+      "hard": true,
+      "note": "present"
+    },
+    {
+      "name": "frame rate",
+      "ok": true,
+      "hard": true,
+      "note": "24.00 fps"
+    },
+    {
+      "name": "loudness",
+      "ok": true,
+      "hard": true,
+      "note": "-14.5 LUFS (target -14)"
+    },
+    {
+      "name": "true peak",
+      "ok": true,
+      "hard": true,
+      "note": "-1.4 dBTP (max -1)"
+    },
+    {
+      "name": "black frames",
+      "ok": true,
+      "hard": true,
+      "note": "none"
+    },
+    {
+      "name": "silences > 2 s",
+      "ok": true,
+      "hard": true,
+      "note": "none"
+    },
+    {
+      "name": "open audio",
+      "ok": true,
+      "hard": false,
+      "note": "-2.7 dB peak in first 0.5 s (needs speech/sound at the very start)"
+    },
+    {
+      "name": "open frame",
+      "ok": true,
+      "hard": false,
+      "note": "visible from frame 0"
+    },
+    {
+      "name": "frame 0",
+      "ok": true,
+      "hard": false,
+      "note": "frame 0 brightness 44 (needs > 25; a black first frame becomes the feed thumbnail)"
+    }
+  ]
+}

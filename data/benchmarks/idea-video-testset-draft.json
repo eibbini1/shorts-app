@@ -1,0 +1,332 @@
+{
+  "id": "idea-video-testset-v1",
+  "status": "scope approved 2026-11-20; pending runtime capability and parity checks before generation",
+  "purpose": "Compare idea-to-shot and shot-to-video workflows across representative target styles; this does not guarantee success on every possible idea.",
+  "coverage": {
+    "caseCount": 16,
+    "aspectRatios": ["9:16", "16:9"],
+    "domains": [
+      "realistic people",
+      "cinematic landscapes",
+      "2D cartoons",
+      "3D characters",
+      "product ads",
+      "food",
+      "action",
+      "educational visuals"
+    ],
+    "conditioningModes": [
+      "t2v",
+      "i2v_first_frame",
+      "i2v_first_last_frame",
+      "reference_image"
+    ],
+    "audioIntents": ["none", "asmr", "voiceover"],
+    "targetDurationSeconds": 5,
+    "targetResolution": "720p class"
+  },
+  "executionSettings": {
+    "status": "target settings selected; exact common dimensions must pass adapter capability checks before generation",
+    "reviewFrameRate": "24 fps; preserve and record each engine's native frame rate before normalization",
+    "durationSeconds": 5,
+    "resolutionParityRule": "Only head-to-head score cases where both engines receive the same prompt, conditioning assets, frame count, frame rate, and exact width/height. If no common native size exists, record a capability gap rather than upscaling one engine for a quality claim.",
+    "audioPlan": "Score motion/visual output first; evaluate voiceover and ASMR/Foley as separate pipeline dimensions. Test native model audio as a distinct arm where supported.",
+    "rationale": "Five-second shot clips fit the case actions and documented provider ranges; 720p is closer to intended output quality than a low-resolution smoke test."
+  },
+  "capabilitySurvey": {
+    "registry": "video-engine-capabilities-draft.json",
+    "surveyedOn": "2026-11-20",
+    "status": "documentation-only; no generation authorized",
+    "notes": [
+      "The current Wan 2.2 5B ComfyUI workflow supports T2V and first-frame I2V; Wan 2.2 14B FLF2V is a separate workflow and was not part of the PoC.",
+      "Fal Wan 2.2 standard I2V documents an optional end frame; its Turbo T2V and I2V endpoints do not expose configurable frame count or duration in the inspected schemas.",
+      "General reference-image conditioning is not equivalent to a first-frame anchor. Keep reference-image cases out of cross-model quality scoring until inputs have matched semantics.",
+      "Audio intents may be fulfilled by separate voice/Foley stages; evaluate native model audio independently.",
+      "Choose matched duration and resolution, freeze the rubric, and obtain an explicit spend cap before generating any media."
+    ]
+  },
+  "quickPilot": {
+    "status": "generated; blind pairwise review complete",
+    "purpose": "Fast directional screen only; does not replace the 16-case mixed-domain benchmark.",
+    "caseIds": [
+      "g02-realistic-people-landscape",
+      "g03-cinematic-landscape-vertical",
+      "g06-2d-cartoon-landscape"
+    ],
+    "engines": [
+      "local-ltx-2-mlx",
+      "comfyui-wan22-ti2v-5b"
+    ],
+    "conditioningMode": "t2v",
+    "durationSeconds": 3,
+    "resolution": "480p class",
+    "frameRate": "24 fps",
+    "attemptsPerEnginePerCase": 1,
+    "audio": "none in this visual/motion screen; voiceover and ASMR require a separate evaluation",
+    "review": "Blind pairwise preferences were recorded before revealing the engine mapping; detailed five-criterion ratings remain available in storage/benchmarks/quick-pilot-2026-11-20/blind-review/score-template.json.",
+    "runpodSpendCapUsd": 5,
+    "spendCapStatus": "owner-approved; use existing credits only; no retries",
+    "ownerBudgetNote": "Use only the existing credit balance in the connected account; do not add funds or charge a payment method.",
+    "results": {
+      "completedOn": "2026-11-20",
+      "status": "six of six clips generated and verified; blind pairwise review complete",
+      "blindPairwisePreferences": {
+        "g02-realistic-people-landscape": "option-b",
+        "g03-cinematic-landscape-vertical": "option-b",
+        "g06-2d-cartoon-landscape": "option-b",
+        "revealedMapping": {
+          "g02-realistic-people-landscape": "option-b was local LTX; preference: local LTX",
+          "g03-cinematic-landscape-vertical": "option-b was Wan and was selected, but the reviewer said g03-option-b and the overall g03 result were both unclear; do not count as a decisive Wan preference",
+          "g06-2d-cartoon-landscape": "option-b was local LTX; preference: local LTX"
+        },
+        "reviewerNote": "g03-option-b and the overall g03 result were both unclear, despite option-b being selected.",
+        "clearPreferences": {
+          "localLtx": [
+            "g02-realistic-people-landscape",
+            "g06-2d-cartoon-landscape"
+          ],
+          "wan": [],
+          "unclear": [
+            "g03-cinematic-landscape-vertical"
+          ]
+        },
+        "summary": "Two clear preferences favored local LTX (g02 and g06). The g03 option-b choice was unclear and is not counted as a decisive Wan preference. This is directional evidence, not a detailed rubric score or statistically meaningful winner."
+      },
+      "attempts": "one per engine per case; no retries",
+      "localLtxRenderSeconds": {
+        "g02-realistic-people-landscape": 262.8,
+        "g03-cinematic-landscape-vertical": 254.3,
+        "g06-2d-cartoon-landscape": 268.4,
+        "sum": 785.5
+      },
+      "localLtxOutputSize": {
+        "landscape": "832x448",
+        "vertical": "448x832"
+      },
+      "wanOutputSize": {
+        "landscape": "832x480",
+        "vertical": "480x832"
+      },
+      "video": {
+        "frames": 73,
+        "frameRate": "24 fps",
+        "durationSeconds": 3.041667
+      },
+      "wanRenderTiming": "not instrumented per clip; do not draw a speed conclusion",
+      "resolutionCaveat": "The LTX distilled two-stage path snapped dimensions to its 64-pixel grid, so output sizes differ from Wan; quality results are directional, not resolution-matched.",
+      "runpodPodId": "f2nbsj1pm3nv2a",
+      "runpodPodState": "terminated after output transfer and verification",
+      "billing": {
+        "status": "exact charge unconfirmed",
+        "podSpecificBillingRecords": 0,
+        "accountWide11To12Utc": {
+          "podDiskUsd": 0.0034722222480922937,
+          "podGpuUsd": 0,
+          "attribution": "aggregate only; not attributable to this Pod"
+        },
+        "estimatedComputeUpperBoundUsd": 0.21,
+        "estimatedTotalUpperBoundUsd": 0.22,
+        "basis": "The Pod was created at 11:38:30Z and was deleted before 11:59:44Z; estimate uses the $0.59/hour Pod rate plus the full account-wide disk amount. Reconcile when Runpod posts the Pod-specific charge."
+      },
+      "acceptedOutputCost": "not calculated; the full-benchmark acceptance rule was selected after this pilot, and no detailed ratings were recorded against it."
+    }
+  },
+  "scoring": {
+    "status": "default full-benchmark rubric selected; validate with reviewers before generation",
+    "blind": true,
+    "scale": "0-3 proposed; used for the quick pilot",
+    "scaleAnchors": {
+      "0": "Unusable: idea/action is missed or a critical visual, temporal, or technical defect dominates.",
+      "1": "Weak: major defects or continuity problems; would need a new generation or substantial repair.",
+      "2": "Usable with editing: intent is mostly achieved, with visible but manageable defects.",
+      "3": "Strong: coherent and suitable for the intended edit with no major defects; this is not a publish approval."
+    },
+    "sharedCriteria": [
+      "idea and prompt fidelity",
+      "action and temporal coherence",
+      "subject and object continuity",
+      "style fidelity and visual integrity",
+      "composition and editability"
+    ],
+    "audioCriteria": [
+      "ASMR event relevance and timing",
+      "voice intelligibility, content match, and synchronization"
+    ],
+    "domainCriteria": "Use the case-specific must-pass checks below; retain the existing food-specific rubric only for the food stress set.",
+    "costReview": "Hide costs from blind reviewers; after quality scoring compute total billable experiment cost divided by human-accepted final seconds, including failed attempts, retries, storage, and billed GPU startup or warm-up.",
+    "numericAcceptanceThreshold": 2,
+    "acceptanceRule": "A clip counts as human-accepted only when the reviewer explicitly accepts it, every shared criterion scores at least 2, its case-specific must-pass checks are met, and no blocking technical defect is present.",
+    "perCaseMustPassChecks": {
+      "g01-realistic-person-vertical": ["Traveler unfolds the map, looks toward the arriving train, and folds the map as the doors open."],
+      "g02-realistic-people-landscape": ["Two hikers are present; they greet each other and turn toward the valley."],
+      "g03-cinematic-landscape-vertical": ["Mist visibly lifts or thins; sunlight changes across the water or distant trees."],
+      "g04-cinematic-landscape-landscape": ["The camera follows the coastline; waves and low clouds show coherent movement."],
+      "g05-2d-cartoon-vertical": ["The paper airplane glides, circles the chair, and lands on the desk."],
+      "g06-2d-cartoon-landscape": ["The fox runs, pauses to notice the butterfly, and continues along the path."],
+      "g07-3d-character-vertical": ["The robot waves, picks up the colored block, and places it on the stack."],
+      "g08-3d-character-landscape": ["The explorer crosses the bridge, reaches the far side, and looks back as the bridge sways."],
+      "g09-product-ad-vertical": ["The bottle remains recognizable while rotating; condensation and the light sweep are visible."],
+      "g10-product-ad-landscape": ["The headphones remain recognizable while rotating; the highlight travels across the ear cups."],
+      "g11-food-vertical": ["A hand slices the tomato and places one clean slice beside the remaining tomato."],
+      "g12-food-landscape": ["Honey is visibly drizzled over the yogurt and fruit; the spoon settles beside the bowl."],
+      "g13-action-vertical": ["The skateboarder rolls down the ramp, lands a turn, and continues moving."],
+      "g14-action-landscape": ["The cyclist follows the bend while the camera maintains a steady tracking distance."],
+      "g15-educational-vertical": ["The sequence clearly shows evaporation, cloud formation, rainfall, and water reaching the stream."],
+      "g16-educational-landscape": ["Earth, the Moon, and directional sunlight remain clear enough to explain changing lunar phases."]
+    }
+  },
+  "comparisonRules": [
+    "Survey and version each candidate's capabilities before selecting executable cases.",
+    "Compare quality only where candidates receive equivalent prompts, conditioning assets, aspect ratio, duration, and output settings.",
+    "Unsupported conditioning is a capability gap, not a quality failure; never silently drop an input.",
+    "Record model, provider, adapter and worker version, prompt, conditioning hashes, seed and determinism, wall time, queue time, cost, retries, failures, and output checksum.",
+    "Evaluate audio and voice as pipeline dimensions separate from motion generation when the video model does not natively support them.",
+    "Require an approved per-run spend cap before any hosted generation."
+  ],
+  "cases": [
+    {
+      "id": "g01-realistic-person-vertical",
+      "domain": "realistic people",
+      "idea": "A traveler unfolds a paper map at a quiet station platform, looks toward the arriving train, and folds the map as the doors open.",
+      "style": "warm cinematic realism",
+      "aspectRatio": "9:16",
+      "conditioningMode": "i2v_first_frame",
+      "audioIntent": "voiceover"
+    },
+    {
+      "id": "g02-realistic-people-landscape",
+      "domain": "realistic people",
+      "idea": "Two hikers reach a ridge, exchange a short greeting, and turn to look across a wide valley.",
+      "style": "naturalistic cinematic realism",
+      "aspectRatio": "16:9",
+      "conditioningMode": "t2v",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g03-cinematic-landscape-vertical",
+      "domain": "cinematic landscapes",
+      "idea": "Morning mist lifts from a forest lake as sunlight moves across the water and distant trees.",
+      "style": "warm cinematic",
+      "aspectRatio": "9:16",
+      "conditioningMode": "t2v",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g04-cinematic-landscape-landscape",
+      "domain": "cinematic landscapes",
+      "idea": "A slow camera move follows waves along a coastal cliff while low clouds pass over the headland.",
+      "style": "photoreal cinematic",
+      "aspectRatio": "16:9",
+      "conditioningMode": "i2v_first_last_frame",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g05-2d-cartoon-vertical",
+      "domain": "2D cartoons",
+      "idea": "A paper airplane glides through a child's sunny room, circles a chair, and lands softly on a desk.",
+      "style": "hand-drawn 2D animation",
+      "aspectRatio": "9:16",
+      "conditioningMode": "i2v_first_frame",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g06-2d-cartoon-landscape",
+      "domain": "2D cartoons",
+      "idea": "A small fox runs through a flower meadow, pauses to watch a butterfly, then continues along the path.",
+      "style": "bright 2D storybook animation",
+      "aspectRatio": "16:9",
+      "conditioningMode": "t2v",
+      "audioIntent": "voiceover"
+    },
+    {
+      "id": "g07-3d-character-vertical",
+      "domain": "3D characters",
+      "idea": "A friendly little robot waves, picks up a colored block, and places it carefully on a stack.",
+      "style": "warm stylized 3D animation",
+      "aspectRatio": "9:16",
+      "conditioningMode": "reference_image",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g08-3d-character-landscape",
+      "domain": "3D characters",
+      "idea": "A tiny explorer crosses a rope bridge, reaches the far side, and looks back at the swaying bridge.",
+      "style": "cinematic 3D animation",
+      "aspectRatio": "16:9",
+      "conditioningMode": "i2v_first_last_frame",
+      "audioIntent": "voiceover"
+    },
+    {
+      "id": "g09-product-ad-vertical",
+      "domain": "product ads",
+      "idea": "A reusable water bottle turns slowly on a clean plinth as condensation beads catch a soft light sweep.",
+      "style": "premium realistic product commercial",
+      "aspectRatio": "9:16",
+      "conditioningMode": "reference_image",
+      "audioIntent": "asmr"
+    },
+    {
+      "id": "g10-product-ad-landscape",
+      "domain": "product ads",
+      "idea": "Over-ear headphones rotate gently on a studio plinth while a controlled highlight travels across the ear cups.",
+      "style": "minimal cinematic product commercial",
+      "aspectRatio": "16:9",
+      "conditioningMode": "i2v_first_frame",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g11-food-vertical",
+      "domain": "food",
+      "idea": "A hand slices a ripe tomato on a board and slides one clean slice beside the remaining tomato.",
+      "style": "warm photoreal food macro",
+      "aspectRatio": "9:16",
+      "conditioningMode": "i2v_first_frame",
+      "audioIntent": "asmr"
+    },
+    {
+      "id": "g12-food-landscape",
+      "domain": "food",
+      "idea": "A spoon drizzles honey over a bowl of yogurt and fruit, then settles beside the bowl.",
+      "style": "natural cinematic food photography",
+      "aspectRatio": "16:9",
+      "conditioningMode": "i2v_first_last_frame",
+      "audioIntent": "voiceover"
+    },
+    {
+      "id": "g13-action-vertical",
+      "domain": "action",
+      "idea": "A skateboarder rolls down a low ramp, lands a simple turn, and continues smoothly across the flat.",
+      "style": "realistic sports cinematography",
+      "aspectRatio": "9:16",
+      "conditioningMode": "t2v",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g14-action-landscape",
+      "domain": "action",
+      "idea": "A cyclist follows a forest trail around a gentle bend as the camera tracks alongside at a steady distance.",
+      "style": "cinematic outdoor realism",
+      "aspectRatio": "16:9",
+      "conditioningMode": "i2v_first_frame",
+      "audioIntent": "none"
+    },
+    {
+      "id": "g15-educational-vertical",
+      "domain": "educational visuals",
+      "idea": "A clear cutaway animation shows water evaporating, gathering into a cloud, and falling as rain into a stream.",
+      "style": "simple 2D educational animation",
+      "aspectRatio": "9:16",
+      "conditioningMode": "t2v",
+      "audioIntent": "voiceover"
+    },
+    {
+      "id": "g16-educational-landscape",
+      "domain": "educational visuals",
+      "idea": "A clean 3D model shows the Moon moving around Earth while sunlight explains the changing visible phases.",
+      "style": "clear 3D educational visualization",
+      "aspectRatio": "16:9",
+      "conditioningMode": "reference_image",
+      "audioIntent": "voiceover"
+    }
+  ]
+}
