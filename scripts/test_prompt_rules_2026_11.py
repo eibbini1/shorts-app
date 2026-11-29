@@ -119,5 +119,15 @@ class StoryRepeat(unittest.TestCase):
         self.assertTrue(any('repeat the same action' in n for n in found))
 
 
+
+
+class VisualOnlyChecks(unittest.TestCase):
+    def test_place_names_are_removed_from_checks(self):
+        vision = load('check_still_vision_v17', 'check-still-vision.py')
+        self.assertEqual(vision.visual_only('A Murano glassblower'), 'A glassblower')
+        self.assertEqual(vision.visual_only('Is the VR headset visible?'), 'Is the VR headset visible?')
+        self.assertEqual(vision.visual_only('A mantis shrimp'), 'A mantis shrimp')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1498,3 +1498,12 @@ Branch `feat/motion-router-live-integration`, HEAD `3006a1f`; new files below ar
 - Studio: server imports studio-refine-idea.mjs at start -> restart Studio to load it; all other changes load per job,
   attended and unattended.
 - Git: not pushed at time of writing; uncommitted owner work left untouched (see git status).
+- UPDATE 13:40 picture proof DONE (charger connected): FLUX.2 Klein first frames 384x640 seed 1201 + vision gate, saved in
+  storage/proof-stills-2026-11-29/ (sheet.png, results.json). 0/5 first-try passes, old and new alike. By eye: glassblower
+  old good, new shows a duplicated glassblower; mantis shrimp old = lobster-like, new = closer colours but still not a mantis
+  shrimp (Klein 4B subject knowledge); clockmaker new excellent. Gate v17 strips proper nouns from checks ("A Murano
+  glassblower" -> "A glassblower"); afterwards 4/5 rejection reasons are real (vase already visible, furnace glow not a glass
+  bubble, wrong species x2), 1 false ("gnarled hands"). Conclusion: drafting improved (2/3 -> 3/3 drafts, 69/74 -> 82/83/83);
+  the still stage is now the bottleneck and these changes do not fix it. Next: planner rule against texture-level mustShow
+  items; species/reference images (Klein edit with a reference photo) for rare subjects; then the strength A/B.
+- PR: draft #47 (feat/prompt-pipeline-upgrade -> feat/motion-router-live-integration) holds this work.

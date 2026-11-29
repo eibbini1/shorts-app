@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 MODEL = 'qwen3-vl:4b'
-PROMPT_VERSION = 16
+PROMPT_VERSION = 17
 URL = 'http://127.0.0.1:11434/api/chat'
 # A still frame cannot show temperature, taste or smell. Such criteria (often copied from words like "warm cream")
 # would fail every honest image, so they are skipped and listed in the report. Lighting and colour words
@@ -29,6 +29,15 @@ NON_VISUAL = re.compile(
 # believable?", "Does the pixelation look convincing?"). Skipped like non-visual criteria and listed in the report.
 SUBJECTIVE = re.compile(r'\b(?:believabl\w*|convincing\w*|realistic\w*|diverse|beautiful\w*|appeti[sz]ing|appealing|'
                         r'luxur\w*|high[- ]resolution|cgi|quality|fresh\w*|stunning|natural[- ]looking|looks? (?:good|right|real))\b', re.I)
+
+# A picture cannot prove a place, maker or brand ("A Murano glassblower" was rejected as "not identified as Murano",
+# 2026-11-29). Capitalised words after the first word are removed from the question; the visible noun stays.
+def visual_only(item):
+    words = str(item).split()
+    kept = [w for i, w in enumerate(words) if i == 0 or not re.match(r"^[A-Z][a-z]+(?:'s)?[,.]?$", w) or w == 'I']
+    text = ' '.join(kept)
+    return text if len(text.split()) >= 2 else str(item)
+
 
 UNCERTAIN_REASON = re.compile(
     r'\b(?:appears?\s+to\s+be|seems?\s+to\s+be|possibly|maybe|perhaps|could\s+be|might\s+be|'
@@ -81,9 +90,9 @@ def review(image, prompt, must_show=(), must_not_show=(), model=MODEL, cache_dir
     first_clause = prompt.split('.', 1)[0][:180]
     first_clause = re.sub(r'^(?:extreme )?(?:macro|wide|close-up) (?:view|shot) of ', '', first_clause,
                           flags=re.I)
-    checks = ([('required', item) for item in must_show]
-              + [('forbidden', item) for item in must_not_show]
-              + [('direct', item) for item in questions])
+    checks = ([('required', visual_only(item)) for item in must_show]
+              + [('forbidden', visual_only(item)) for item in must_not_show]
+              + [('direct', visual_only(item)) for item in questions])
     if not any(kind != 'forbidden' for kind, _ in checks):
         checks.insert(0, ('required', first_clause))
     # Skip criteria a still cannot answer, but never skip them all: keep the original list if nothing else remains.
