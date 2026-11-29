@@ -1,0 +1,1 @@
+../../install-worker.ps1

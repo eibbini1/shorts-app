@@ -1,0 +1,1 @@
+../../render-studio-shot.py

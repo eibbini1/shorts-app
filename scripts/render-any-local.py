@@ -309,6 +309,14 @@ def end_anchor(shot, work, width, height):
     return target
 
 
+def ltx_args(model, gemma, seed, first, last, prompt, width, height, frames, fps, output):
+    """Arguments after the ltx-2-mlx executable. Pure so it can be compared with LocalLtxMotionEngine.buildArgs."""
+    return ['generate', '--model', model, '--gemma', gemma, '--distilled', '--low-ram', '--no-audio',
+            '--seed', seed, '--image', first, 0, 1.0,
+            *(['--image', last, frames - 1, 1.0] if last is not None else []),
+            '--prompt', prompt, '-H', height, '-W', width, '-f', frames, '--frame-rate', fps, '-o', output]
+
+
 def clip(work, index, part, shot, seed, reference, width, height, model, gemma, progress, cache_only=False,
          frames=None):
     clip_frames = frames or render_quality.FRAMES
@@ -331,10 +339,7 @@ def clip(work, index, part, shot, seed, reference, width, height, model, gemma, 
     if cache_only:
         raise RuntimeError(f'Cache-only mode: missing valid motion for shot {index + 1}.{part + 1}: {target}')
     print(f'Generating local LTX motion {index + 1}.{part + 1}: {target.name}', flush=True)
-    command = [ltx_cli(ROOT), 'generate',
-        '--model', model, '--gemma', gemma, '--distilled', '--low-ram', '--no-audio',
-        '--seed', seed, '--image', reference, 0, 1.0, *(['--image', end, last_frame_idx, 1.0] if end is not None else []), '--prompt', prompt,
-        '-H', height, '-W', width, '-f', clip_frames, '--frame-rate', FPS, '-o', target]
+    command = [ltx_cli(ROOT), *ltx_args(model, gemma, seed, reference, end, prompt, width, height, clip_frames, FPS, target)]
     started = time.monotonic()
     process = subprocess.Popen([str(item) for item in command], cwd=ROOT)
     try:

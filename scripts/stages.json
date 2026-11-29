@@ -1,0 +1,35 @@
+{
+  "_comment": "Single source of truth for the unified pipeline. `node scripts/shorts.mjs` reads this. gate=review pauses for a person unless --unattended. Commands wrap existing scripts; nothing here replaces them.",
+  "lanes": {
+    "ai": {
+      "title": "AI lane: local FLUX stills + LTX motion + voice (free, GPU)",
+      "stages": [
+        {"id": "doctor", "title": "Environment check", "gate": "auto", "cmd": ["python3", "scripts/check-env.py"]},
+        {"id": "plan", "title": "Draft shot plan", "gate": "review", "interactive": true, "skipIf": "scenario",
+         "cmd": ["bash", "scripts/make-local-video.sh", "--draft-only"], "args": ["idea", "studio", "answers", "model"],
+         "produces": "scenario", "review": "Read the shot plan above. Continue to render?"},
+        {"id": "preflight", "title": "Pre-render checks (repeat topic, hook, length)", "gate": "auto",
+         "cmd": ["python3", "scripts/preflight-short.py", "{scenario}"]},
+        {"id": "first-frames", "title": "First-frame stills + vision check", "gate": "review",
+         "cmd": ["bash", "scripts/make-local-video.sh", "--scenario", "{scenario}", "--stills-only"],
+         "review": "Open the first frames. Do they look right? Continue to motion render?"},
+        {"id": "render", "title": "Render, voice, SFX, captions, QA", "gate": "auto",
+         "cmd": ["bash", "scripts/make-local-video.sh", "--scenario", "{scenario}"]},
+        {"id": "final-review", "title": "Review final export", "gate": "review",
+         "cmd": ["echo", "Final files are in outputs/ (newest first)"],
+         "review": "Watch and listen to the final export. Accept it?"}
+      ]
+    },
+    "stock": {
+      "title": "Stock lane: real licensed footage, no GPU (fast-lane)",
+      "stages": [
+        {"id": "build", "title": "Assemble from clips", "gate": "auto",
+         "cmd": ["python3", "scripts/fast-lane-build.py", "--clips", "{clips}", "--out", "{out}"], "passthrough": true},
+        {"id": "gates", "title": "Quality gates G1-G6", "gate": "auto",
+         "cmd": ["python3", "scripts/quality-gate.py", "{out}"], "passthrough": false, "extra": "gateArgs"},
+        {"id": "listen", "title": "Manual G7: story, continuity, listen by ear", "gate": "review",
+         "cmd": ["echo", "Play {out} with sound"], "review": "Does it pass G7 (story, continuity, audio by ear)?"}
+      ]
+    }
+  }
+}

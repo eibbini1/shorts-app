@@ -1,0 +1,1 @@
+../../uninstall-worker.ps1

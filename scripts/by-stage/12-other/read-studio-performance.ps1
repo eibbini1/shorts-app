@@ -1,0 +1,1 @@
+../../read-studio-performance.ps1

@@ -27,6 +27,45 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Opt-in job gate (STUDIO_JOB_GATE=1). With the default single local slot it matches the existing one-job lock;
+// it adds tenant/lane GPU-second accounting and a separate hosted resource. Off by default.
+let jobGate = null;
+if (process.env.STUDIO_JOB_GATE === '1') {
+  const { tsImport } = await import('tsx/esm/api');
+  const { StudioJobGate } = await tsImport('../src/media/video/StudioJobGate.ts', import.meta.url);
+  const slots = Number.parseInt(process.env.STUDIO_LOCAL_GPU_SLOTS || '1', 10);
+  jobGate = new StudioJobGate({ localSlots: Number.isSafeInteger(slots) && slots > 0 ? slots : 1 });
+}
+// Shadow routing (SHORTS_MOTION_ROUTER=1): records which engine the typed router would pick for each render job.
+// Observability only; the render still runs through make-local-video.sh and every failure is captured as data.
+let motionShadow = null;
+if (process.env.SHORTS_MOTION_ROUTER === '1') {
+  try {
+    const { tsImport } = await import('tsx/esm/api');
+    const boot = await tsImport('../src/media/video/MotionBootstrap.ts', import.meta.url);
+    const scenarioV1 = await tsImport('../src/media/video/ScenarioV1.ts', import.meta.url);
+    const bible = await tsImport('../src/media/video/StoryBible.ts', import.meta.url);
+    const { LOCAL_LTX_CAPABILITIES } = await tsImport('../src/media/video/LocalLtxMotionEngine.ts', import.meta.url);
+    motionShadow = { router: boot.createMotionRouter({ planOnly: true }), caps: LOCAL_LTX_CAPABILITIES, ...scenarioV1, ...bible };
+  } catch (error) { console.error('Motion router shadow mode unavailable:', error.message); }
+}
+function recordShadowRoute(x) {
+  if (!motionShadow || x.kind !== 'render' || !x.scenario) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, x.scenario), 'utf8'));
+    raw.settings = { ...raw.settings, quality: x.options?.quality === 'high' ? 'high' : 'standard' };
+    const scenario = motionShadow.parseScenarioV1(raw);
+    const frame = { uri: 'shadow-first-frame', sha256: '0'.repeat(64) };
+    const request = motionShadow.scenarioShotToMotionRequest(scenario, 0, {
+      mode: 'i2v_first_frame', capabilities: motionShadow.caps, frameCount: 97,
+      conditioning: [{ kind: 'image', role: 'first-frame', uri: frame.uri, sha256: frame.sha256 }] });
+    const plan = motionShadow.router.plan(request, { allowedPrivacy: ['local'] });
+    const storyBible = motionShadow.storyBibleFromScenario(scenario, frame);
+    x.motionRoute = { at: new Date().toISOString(), candidates: plan.candidates, rejected: plan.rejected,
+      size: `${request.width}x${request.height}`, frames: request.frameCount,
+      storyBibleHash: storyBible ? motionShadow.storyBibleHash(storyBible) : null };
+  } catch (error) { x.motionRoute = { at: new Date().toISOString(), error: error.message }; }
+}
 const ideaService = createIdeaService({ root: ROOT });
 const ideaRefiner = createIdeaRefiner();
 const unattendedQueue = createUnattendedQueueStore({
@@ -75,7 +114,7 @@ const STEP_RULES = [
   [/final-file|qa\b|verified|contact sheet/i, 'Quality checks'],
 ];
 
-const snap = (x = job) => x && { id: x.id, user: x.user, name: x.name, prompt: x.prompt, options: x.options, createdAt: x.createdAt, updatedAt: x.updatedAt, kind: x.kind, status: x.status, startedAt: x.startedAt, unattendedRun: x.unattendedRun, steps: x.steps, lines: x.lines.slice(-200), events: (x.events || []).slice(-100), scenario: x.scenario, plan: x.plan, sequence: x.sequence || null, referenceFrames: x.referenceFrames || [], video: x.video, previousVideo: x.previousVideo, technicalQa: x.technicalQa, error: x.error, attempts: x.attempts || [], watchdog: x.watchdog || null };
+const snap = (x = job) => x && { id: x.id, user: x.user, name: x.name, prompt: x.prompt, options: x.options, createdAt: x.createdAt, updatedAt: x.updatedAt, kind: x.kind, status: x.status, startedAt: x.startedAt, unattendedRun: x.unattendedRun, steps: x.steps, lines: x.lines.slice(-200), events: (x.events || []).slice(-100), scenario: x.scenario, plan: x.plan, sequence: x.sequence || null, referenceFrames: x.referenceFrames || [], video: x.video, previousVideo: x.previousVideo, technicalQa: x.technicalQa, error: x.error, attempts: x.attempts || [], watchdog: x.watchdog || null, ...(x.motionRoute ? { motionRoute: x.motionRoute } : {}) };
 const persist = (x, touch = true) => {
   if (touch) x.updatedAt = Date.now();
   x.lastSave = Date.now();
@@ -196,7 +235,7 @@ function legacyBrief(session) {
   candidates.sort((a, b) => a.distance - b.distance);
   return candidates[0]?.answers || null;
 }
-const withOwnerQueue = (user, payload) => user?.role === 'owner' ? { ...payload, unattendedQueue: unattendedQueue.read() } : payload;
+const withOwnerQueue = (user, payload) => user?.role === 'owner' ? { ...payload, unattendedQueue: unattendedQueue.read(), ...(jobGate ? { jobGate: jobGate.snapshot() } : {}) } : payload;
 const view = (user, x = job) => withOwnerQueue(user, !x ? { status: 'idle' } : canSee(user, x) ? snap(x)
   : { id: 'other', name: 'Another video', prompt: '', options: {}, status: x.status, kind: x.kind, startedAt: x.startedAt, steps: [], lines: [], events: [], busyElsewhere: true });
 const emit = () => { for (const c of clients) c.write(`data: ${JSON.stringify(view(c.user))}\n\n`); };
@@ -209,6 +248,7 @@ function busyReason() {
   }
   if (localIdeaBusy || ideaRefiner.active) return 'The local idea model is still working. Wait for it to finish.';
   if (job && ['running', 'stopping'].includes(job.status)) return 'A studio job is already running.';
+  if (jobGate && !jobGate.hasFreeSlot('local-gpu')) return 'No local GPU slot is free. Wait for the running job to finish.';
   try {
     const out = execFileSync('pgrep', ['-fl', 'run-food-motion-baseline|bench-nonfood-planning|bench-topic-packs|ltx-2-mlx|create-flux-image|make-local-video'], { encoding: 'utf8' });
     if (out.trim()) return 'Another local render is using the GPU (for example the food benchmark). Wait for it to finish.';
@@ -304,6 +344,8 @@ function start(kind, args, extra = {}) {
     x.scenario = null;
   }
   job = x;
+  recordShadowRoute(x);
+  if (jobGate) { x.gateStartedAt = Date.now(); jobGate.tryAcquire('local-gpu', x.id, String(x.user?.id ?? x.user ?? 'owner'), x.options?.unattended === true ? 'batch' : 'interactive'); }
   const reportFile = kind === 'sequence-motion' || (kind === 'render' && (extra.pinFrames || extra.trackTakes))
     ? path.join(SESS_DIR, `take-${crypto.randomUUID()}.report`) : null;
   x.takeJob = reportFile ? { id: path.basename(reportFile), shot: extra.takeRequest?.shot ?? x.sequence?.currentShot ?? null,
@@ -402,8 +444,10 @@ function start(kind, args, extra = {}) {
     if (job === x) emit();
   };
   proc.stdout.on('data', onData); proc.stderr.on('data', onData);
-  proc.on('error', (error) => { x.error = error.message; });
+  const releaseGate = () => { if (jobGate) jobGate.release(x.id, x.gateStartedAt ? (Date.now() - x.gateStartedAt) / 1000 : undefined); };
+  proc.on('error', (error) => { x.error = error.message; releaseGate(); });
   proc.on('close', async (code, signal) => {
+    releaseGate();
     clearInterval(watchdog);
     const stoppedByUser = x.status === 'stopping' && !x.timedOut;
     clearTimeout(x.stopTimeout);

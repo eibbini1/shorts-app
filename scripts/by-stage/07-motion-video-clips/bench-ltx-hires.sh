@@ -1,0 +1,1 @@
+../../bench-ltx-hires.sh

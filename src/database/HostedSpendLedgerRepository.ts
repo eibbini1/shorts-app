@@ -229,6 +229,12 @@ export class HostedSpendLedgerRepository {
     return reservationFromRow(row);
   }
 
+  /** Read-only listing for reports, oldest first. */
+  listReservations(runId: string): SpendReservation[] {
+    return (this.db.prepare('SELECT * FROM hosted_spend_reservations WHERE runId = ? ORDER BY createdAt, idempotencyKey')
+      .all(runId) as SqliteRow[]).map(reservationFromRow);
+  }
+
   getRun(runId: string): SpendRun {
     const row = this.getRunRow(runId);
     if (!row) throw new ConfigError(`Spend run "${runId}" does not exist.`);

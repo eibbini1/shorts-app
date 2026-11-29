@@ -1,0 +1,1 @@
+../../idea-picker-local.py

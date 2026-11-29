@@ -1,0 +1,10 @@
+{
+  "note": "Shared by scripts/test_ltx_command_parity.py and src/media/video/__tests__/LtxCommandParity.test.ts. Arguments after the ltx-2-mlx executable.",
+  "model": "/models/ltx", "gemma": "/models/gemma", "output": "/out/clip.mp4",
+  "cases": [
+    {"name": "first frame only", "seed": 7, "first": "/refs/a.png", "last": null, "prompt": "a clay chef waves", "width": 704, "height": 1280, "frames": 121, "fps": 24,
+     "args": ["generate","--model","/models/ltx","--gemma","/models/gemma","--distilled","--low-ram","--no-audio","--seed","7","--image","/refs/a.png","0","1.0","--prompt","a clay chef waves","-H","1280","-W","704","-f","121","--frame-rate","24","-o","/out/clip.mp4"]},
+    {"name": "first and last frame", "seed": 42, "first": "/refs/a.png", "last": "/refs/b.png", "prompt": "a clay chef waves", "width": 1280, "height": 704, "frames": 97, "fps": 24,
+     "args": ["generate","--model","/models/ltx","--gemma","/models/gemma","--distilled","--low-ram","--no-audio","--seed","42","--image","/refs/a.png","0","1.0","--image","/refs/b.png","96","1.0","--prompt","a clay chef waves","-H","704","-W","1280","-f","97","--frame-rate","24","-o","/out/clip.mp4"]}
+  ]
+}

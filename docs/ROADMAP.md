@@ -13,6 +13,8 @@ For tool choices, see [the local montage assessment](MONTAGE_TOOLS_20261114.md).
 | 4: trend intelligence | Implemented; source validation ongoing | Wikipedia and YouTube signals rank together, including YouTube-only topics. A signal is an idea lead, not proof of a trend or rights to reuse footage/music. |
 | 5: full local film | In progress | Byakuya and hotel hot dog each have an exact 30-second technically passing final cut. Editorial review remains open. November cinnamon loaf is rendering. |
 
+Provider routing, scheduler wiring, Agnes and SVI evaluation (2026-11-28): see [the hosted roadmap](HOSTED_VIDEO_ROADMAP.md#provider-routing-agnes-and-svi-findings-2026-11-28-claude-docs-only). Status: PLANNED, no spend.
+
 ## Native resolution benchmark
 
 On the 16 GB M1, a 25-frame 1024×1920 MLX LTX output took 657 seconds. A 97-frame clip is estimated near 40 minutes, and six clips near four hours. This was visibly sharper than a Lanczos-upscaled 720p film, but remains opt-in. Compare a same-prompt result and total runtime before replacing FLUX, Gemma, Kokoro or LTX. Cloud generation remains optional and off by default.

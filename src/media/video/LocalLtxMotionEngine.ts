@@ -36,6 +36,9 @@ export const LOCAL_LTX_CAPABILITIES: MotionEngineCapabilities = {
     maxHeight: 1280,
     multipleOf: 32,
     aspectRatios: ['9:16', '16:9'],
+    // The live presets (scripts/render_quality.py) render 384x640 (0.600), 704x1280 (0.550), 640x384 and 1280x704, which
+    // are multiples of 32 but not exact 9:16/16:9; assemble-motion-video.py scale-crops them to the final frame.
+    aspectTolerance: 0.08,
   },
   duration: {
     minSeconds: 1,

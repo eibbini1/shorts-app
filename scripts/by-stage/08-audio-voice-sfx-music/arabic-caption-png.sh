@@ -1,0 +1,1 @@
+../../arabic-caption-png.sh

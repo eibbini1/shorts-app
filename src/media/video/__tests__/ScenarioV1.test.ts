@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LOCAL_LTX_CAPABILITIES } from '../LocalLtxMotionEngine.js';
 import {
   motionRequestIssues,
   type MotionEngineCapabilities,
@@ -76,34 +77,7 @@ function baseScenario(): ScenarioV1 {
   };
 }
 
-const localLtxCapabilities: MotionEngineCapabilities = {
-  engineId: 'ltx-2.3-local',
-  provider: 'local',
-  model: 'ltx-2.3',
-  modelRevision: '2026-11',
-  adapterVersion: '1',
-  workerVersion: '1',
-  modes: ['t2v', 'i2v_first_frame'],
-  dimensions: {
-    minWidth: 384,
-    maxWidth: 1280,
-    minHeight: 384,
-    maxHeight: 1280,
-    multipleOf: 32,
-    aspectRatios: ['9:16', '16:9'],
-  },
-  duration: {
-    minSeconds: 1,
-    maxSeconds: 6,
-    minFrames: 25,
-    maxFrames: 145,
-    frameStep: 8,
-    frameOffset: 1,
-    frameRates: [24],
-  },
-  nativeAudio: false,
-  seed: { supported: true, determinism: 'best-effort' },
-};
+const localLtxCapabilities: MotionEngineCapabilities = LOCAL_LTX_CAPABILITIES;
 
 describe('ScenarioV1 schema and validator', () => {
   it('keeps data/schemas/scenario-v1.schema.json valid JSON Schema Draft 2020-12', () => {
@@ -185,7 +159,7 @@ describe('ScenarioV1 schema and validator', () => {
     expect(request.height).toBe(1280);
     expect(request.fps).toBe(24);
     expect((request.frameCount - 1) % 8).toBe(0);
-    // 704/1280 = 0.55 vs 9/16 = 0.5625 (>0.5% tolerance), so override with exact 9:16 multiple-of-32 (576x1024) to check full compatibility
+    expect(motionRequestIssues(request, localLtxCapabilities)).toEqual([]); // the live 'high' size is accepted
     const strictRequest = scenarioShotToMotionRequest(scenario, 1, {
       mode: 't2v',
       width: 576,

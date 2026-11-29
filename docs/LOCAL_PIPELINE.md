@@ -78,3 +78,7 @@ Flow is used for hero shots only; motion, voice and captions stay local.
 | A shot looks wrong | Edit that shot's `imagePrompt` in the scenario and run again; the render reuses work it has already finished when the inputs are unchanged. |
 | Captions missing | `ffmpeg -filters | grep subtitles` must list it; `brew reinstall ffmpeg`. |
 | Run died midway | Run the same command again; finished work is reused when its inputs are unchanged. |
+
+## One entry point (unified runner)
+
+`npm run shorts -- list` shows both lanes; `npm run shorts -- run --lane ai --scenario FILE` (or `--idea ID`) chains check, plan, preflight, first-frames, render and final review in Studio order. `--lane stock --clips DIR --out FILE -- <fast-lane-build args>` runs the real-footage lane and quality gates G1-G6. Review stages ask by default; `--unattended` approves them and stops only on a failed stage; `--dry-run` prints the plan. Stage table: `scripts/stages.json`. Script index by stage: `docs/SCRIPTS_MAP.md`.

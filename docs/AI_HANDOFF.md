@@ -1359,3 +1359,106 @@ Next: implement audio fixes first (cheap, no GPU), then ending check.
 - IMPLEMENTED, UNIT-TESTED: `scripts/sfx_library.py` + `assets/sfx/library.json` catalogue the 9 licensed sounds already in `assets/foley/` (crunch, bite, sizzle, contact, ambience). `scan` measures length, peak, rms and first-hit time and stores a sha256; `validate` rejects licences other than CC0, public domain, own recording or Pixabay content, missing source fields and changed files; `pick` chooses a variant without repeating recent ones; `samples cue=category` prints a `foleySamples` object for a scenario. 7 tests pass (`scripts/test_sfx_library.py`). It is not yet wired into `add-sfx.py` or the Studio planner.
 - PLANNED (from the Nov 24 research report, licences mostly unverified): more CC0 sounds (impacts, risers, whooshes, ingredient landings), optional Stable Audio 3 Small SFX generation (needs owner approval for the model download and a licence read), seeded generated music beds.
 - `AGENTS.md` (Codex's repository guide) is now committed at the owner's request.
+
+## 2026-11-28 — Claude: provider routing gaps, Agnes and SVI evaluation (docs only)
+- Repo: branch `fix/studio-bounded-draft-retries`, HEAD 6a836f4. Working tree before this entry: one modified draft scenario plus untracked drafts and `data/benchmarks/*-draft.json` (not mine, untouched). My only changes are in `docs/HOSTED_VIDEO_ROADMAP.md` (new section "Provider routing, Agnes and SVI findings") and this entry. Not committed, not pushed. No code, tests, installs, keys, API calls or GPU time this session; I did not re-run the PR #44 tests.
+- VERIFIED by grep: `ClipFairScheduler` and `ScenarioDagRunner` have no non-test importers; `LocalLtxMotionEngine` is not registered anywhere; `scripts/gpu-bench` has no concurrency option; Studio still allows one job. So the PR #43/#44 foundations exist but the live render path (`render-any-local.py` -> `ltx-2-mlx`) does not use them. Gap table G1-G7 and the ordered plan are in the roadmap section.
+- FINDINGS (public pages, partly VENDOR/UNVERIFIED, labelled in the roadmap): Agnes `agnes-video-v2.0` lists image-to-video but not first/last frame, seed, audio, duration or output rights; free video RPM is 1-2 (a wrapper says 16, conflicting); shared queue returns 503; paid plans cap 500 video-seconds/day. Pod LTX-2.5 costs about $0.017/clip, so Agnes saves cents and adds quota, privacy and terms risk: optional draft/overflow lane only, after terms are read. SVI is MIT-code, Wan-only LoRA tested on an A100 80 GB, solves single-take drift not cross-shot identity, and Wan lost our blind test 0/5: experimental, piggyback-only.
+- Also recorded (earlier GPU-optimization research, unmeasured here): LightX2V/FastWan are Apache-2.0 but Wan-only; LTX community licence is free under $10M revenue (LTX-2.5 LICENSE still unread; one source says Apache, conflicting); GeForce licence bars datacenter deployment; NVFP4/SageAttention3 need Blackwell; RunPod prices inconsistent. Primary-source fetches by subagents were refused; those items stay snippet-level.
+- Decisions: no hosted or Agnes integration yet; build routing and scheduler wiring first (flagged, $0). Do not repeat the LTX-2.5/Wan benchmark.
+- NEXT: owner approves step 1-5 coding (flagged, tests only). Needs owner: create an Agnes key and read its terms (for the probe); choose Phase 1 provider and cap; confirm whether PR #42 commits 757ce7e and bbf881d may be pushed.
+- 2026-11-28 21:00 — Claude: owner replied "approved" to the coding steps 1-5 question (read as steps 1-5 only; Agnes key, provider/cap and push remain unanswered). Step 2 DONE as IMPLEMENTED and VERIFIED locally: `src/media/video/MotionRouter.ts` (`MotionRouter`, `ProviderRateLimiter` token bucket, `CircuitBreaker`) + `__tests__/MotionRouter.test.ts` (8 tests). Policy: capability filter -> enabled -> privacy class -> per-clip cost cap (unknown price rejected when a cap is set) -> circuit -> rate limit; order by domain priority override then priority; each engine tried at most once per request, no same-engine retry. Not wired into any live path yet, so behaviour is unchanged. Run at this state: `vitest run src/media/video` 14 files / 65 tests pass, `tsc --noEmit` clean, eslint clean on the two new files. First test run failed on my own fixture (704x1280 is outside the 9:16 aspect tolerance); fixed to 720x1280. Uncommitted, not pushed.
+- Remaining of the approved plan: step 1 (flagged Studio clip queue, local cap 1), step 3 (register local LTX in the live path behind a flag, byte-identical command check), step 4 (cost-per-accepted-second report), step 5 (Story Bible v1). Each is its own slice with tests.
+
+### 2026-11-28 21:10 — Claude: approved plan steps 1–5 implemented (uncommitted, unpushed)
+
+Branch `fix/studio-bounded-draft-retries`, HEAD `6a836f4`, working tree dirty (my files below; `drafts/generated/rice-pancake-…local-scenario.json` and untracked drafts/benchmarks/episodes/outputs are not mine).
+
+| Step | Status | Evidence |
+| --- | --- | --- |
+| 1 Studio job gate (`StudioJobGate.ts`, `studio-server.mjs`, flag `STUDIO_JOB_GATE=1`, `STUDIO_LOCAL_GPU_SLOTS`) | VERIFIED for admission + state exposure; real parallel render NOT exercised | 5 unit tests; `scripts/studio-job-gate.integration.test.mjs` (added to `test:studio:watchdog`) proves flag-off has no `jobGate` and flag-on reports 1 local slot; Studio node suite 47/47 |
+| 2 `MotionRouter.ts` | VERIFIED (unit) | 8 tests; not called by any live path |
+| 3 LTX command parity + `MotionBootstrap.ts` + `scripts/motion-route.mjs` (flag `SHORTS_MOTION_ROUTER=1`, `SHORTS_LTX_MODEL_DIR`, `SHORTS_LTX_GEMMA_DIR`) | VERIFIED for parity and plan-only CLI; live render path unchanged in behaviour | `ltx_args()` extracted from `render-any-local.py`; shared `data/test-fixtures/ltx-command-golden.json` passes in `scripts/test_ltx_command_parity.py` and `LtxCommandParity.test.ts`; existing `test_end_anchor.py` passes; CLI prints `ltx-2.3-local` for 576x1024 i2v. No LTX render was run |
+| 4 `CostReport.ts` + `HostedSpendLedgerRepository.listReservations` | VERIFIED (unit, in-memory ledger) | 2 tests. Needs a verdict source: nothing yet writes `ClipVerdict` rows from real reviews |
+| 5 `StoryBible.ts` (v1 schema, content hash, identity prefix, capability-gated reference plan) | VERIFIED (unit); not wired into Scenario or any provider | 4 tests |
+
+Totals: vitest 55 files / 257 tests, `npm run lint` clean, `tsc --noEmit` clean, Python `scripts/test_*.py` 54 files 0 failures, Studio node suite 47/47.
+
+Findings worth knowing:
+- Local LTX accepts only multiples of 32 near 9:16 or 16:9 (e.g. 576x1024); 720x1280 and 704x1280 are rejected by the capability check, so a hosted engine resolution does not transfer 1:1.
+- Job gate is admission-only at job level. It does not give per-clip scheduling; that still needs the in-process engine path.
+
+Not done / PLANNED: wire `ScenarioDagRunner` + `ClipFairScheduler` into a live path; concrete hosted adapter; produce `ClipVerdict` rows from review decisions; attach Story Bible to `ScenarioV1`; concurrency benchmark (needs approved spend). No paid call, install, push or commit was made.
+
+### 2026-11-28 21:50 — Claude: live-integration slice 2 + fast lane (branch feat/motion-router-live-integration)
+
+Assistant: Claude. Base commit b2626f9 plus this commit. Working tree still has the owner's modified `rice-pancake-…local-scenario.json` and untracked drafts/benchmarks (not mine, not committed). Not pushed.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| LTX capability contract bug (live presets 384x640/704x1280 etc. were rejected) | VERIFIED fixed | `aspectTolerance: 0.08` on `LocalLtxMotionEngine`; MotionBootstrap test accepts all five live sizes, rejects square |
+| `LocalTakeReport` + `scripts/cost-report.mjs` (GPU-s per accepted second from takes.json) | VERIFIED (3 unit tests); one real session = 28.55 GPU-s per accepted video-second at standard preset | read-only CLI |
+| `storyBibleFromScenario` (Story Bible derived from `storyArc`) + `motion-route.mjs --scenario` | VERIFIED (tests + CLI on first-cold-night-10) | bible hash recorded, not in Python cache identity |
+| Router shadow route in Studio (`SHORTS_MOTION_ROUTER=1`, plan-only, `x.motionRoute`) | VERIFIED by `studio-motion-shadow.integration.test.mjs` | no execution routed yet |
+| Fast lane: `scripts/clip-library-index.py` + `montage-footage.py` | VERIFIED: built a 30 s 720x1280 video from 9 cached clips in 6.6 s, no GPU/retrials; picture checked via contact sheet | clips were newest-per-shot (no takes.json for that session), NOT review-verified |
+| Fast-lane sound | IMPLEMENTED: ffmpeg mix of three declared public-domain/CC0 recordings (kitchen ambience, beef frying, cutlery); `add-sfx.py` correctly refused (recordings-only gate, missing scrape/crunch/slice recordings) | mean -22.4 dB, peak -1.3 dB; not listened to by me |
+| Full local generation of a 30 s video | BLOCKED/FAILED: Gemma draft stage returned malformed JSON, then planning timeout; not retried. Mac showed swap 15→21 GB and ~1%/min battery drain | sampler CSV under storage/benchmarks/live-run-20261128 |
+
+Full verification at this state: vitest 56 files / 269 pass; `tsc --noEmit` and `npm run lint` clean; Studio node suite 49/49; Python test files 54 (+ `test_clip_library_index.py`, 4 tests) 0 failures.
+
+Findings: ScenarioV1 bridge computes 121 frames from seconds while live clips are fixed at 97 frames; Agnes free tier ToS: data may train models, commercial use not explicitly granted (no key created). Pexels licence page not read (fetch needed approval); no Pexels use yet.
+
+NEXT: owner decides push scope (757ce7e, bbf881d to PR #42); plug Mac in and run one 30 s generation from a tracked draft (e.g. cinnamon-ribbon-nov2026) with measurements; Pexels licence fetch + free key if stock B-roll wanted; Codex review of job gate/scheduler concurrency.
+
+
+## 2026-11-28 22:50 - Claude: measured gates, Earshot, stock-footage route
+Branch `feat/motion-router-live-integration`, HEAD `3006a1f`; new files below are UNCOMMITTED and nothing was pushed. Also untracked and not mine: the user's drafts, data/benchmarks drafts, episodes/ai-tools-funny-ep1.*, outputs/.
+- VERIFIED: `scripts/quality-gate.py` (+ `scripts/test_quality_gate.py`, 4 tests pass; fast-lane and clip-index tests still pass). Baseline on `outputs/fast-lane-smoky-burger-v7-asmr.mp4`: G1 FAIL (9/9 clips 384x640), G2 FAIL (720x1280), G3 PASS 26.33 s, G4 PASS -23.0 LUFS (at the limit), G5 PASS (Earshot z +5.1).
+- VERIFIED: Earshot installed in `storage/tools/earshot-venv` (gitignored; ~1.3 GB plus ~1.1 GB models in ~/.cache/earshot). Listening side only; its sound forge is not used (recordings-only policy).
+- VERIFIED: v7 vs v6 audio (Earshot): events 33 -> 15, fit z +4.8 -> +5.1, clink tail removed; "digging in soil" tag persists so it is not from the stand-in cues. Frame review of v7: props and plate change between shots, actions incomplete, final cross-section implausible, picture soft (384x640 source) - G7 would not pass.
+- VERIFIED: three Pexels clips downloaded to `storage/stock/pexels/` and probed (34803863 2160x3840 18.0 s; 4584746 3840x2160 8.6 s; 19107070 1080x1920 8.4 s); sources, licence and SHA256 in `assets/stock/SOURCES.md`. Pexels API key issuance paused; search pages are robots-disallowed for automated fetch, so none were scraped.
+- PLANNED: `fast-lane-build.py` output size is hard-coded 720x1280, so G2 cannot pass until a `--size 1080x1920` option exists; a stock montage cannot yet reach the gates.
+- DRAFT (not rendered): `drafts/generated/saffron-pistachio-sandwich-30.local-scenario.json` rewritten to five 6 s shots with sceneState chain; structure check passes; needs strict preflight; Mac was on battery (58%) at last check.
+- BLOCKED: vidIQ credits (0 until 2026-12-09); Pixlr generator needs login and credit/terms check; upscaler install needs approval.
+- New docs: `docs/QUALITY_GATES.md`, `docs/EXTERNAL_IDEAS_REGISTER.md`.
+- NEXT: add `--size` to fast-lane-build, build a stock-footage montage, run the gates, compare with v7; then saffron preflight with the Mac plugged in.
+
+## Session 2026-11-28 — real-footage fast lane (Claude)
+- VERIFIED: `scripts/fast-lane-build.py` gained `--size WxH`, `setsar=1`, `--lufs` (two-pass loudnorm), `--sizzle-until`, ASMR EQ chain. Sizzle bed now loops in-graph, fades applied before adelay, no afftdn on the sizzle (it erased the bed).
+- VERIFIED: `outputs/stock-kitchen-burger-v8.mp4` (1080x1920, 32.3 s, 11 Pexels clips) passes G1-G6 (G4 -15.9 LUFS, G5 Earshot z +5.3); per-4s loudness -17.6..-20.2 LUFS through 28 s, tail fade by design. G7 (story/continuity, listening by ear) is MANUAL and not done; assistant cannot listen.
+- Known limit: montage mixes different burgers (stock clips differ); cuts are not one continuous recipe.
+- IMPLEMENTED BUT UNTESTED: none new. PLANNED: report-suggested gate changes (G4 -16..-13 + TP<=-1, G5 on isolated SFX), Crumb-over-stock composite test (`scripts/composite-crumb.sh BASE CRUMB_ALPHA.mov OUT`).
+- Crumb: existing juuni-ban films use AI hot-dog footage + small Crumb sprite; composite-crumb.sh overlays a transparent Crumb clip with warm grade matching. Not yet tried over stock footage.
+- Not pushed. PR #42 push (757ce7e/bbf881d) still awaiting scope confirmation.
+
+## Session 2026-11-28 (later) — unified runner + folder tidy (Claude)
+- IMPLEMENTED + VERIFIED: `scripts/shorts.mjs` + `scripts/stages.json` (`npm run shorts`, `npm run shorts:test`): two lanes (ai, stock), review gates attended by default (exit 10 when declined), `--unattended`, `--dry-run`, `--from/--to`, run log in storage/shorts-runs/. 7 node tests pass. Stock lane verified end to end three ways: attended y (exit 0), attended n (exit 10), unattended (exit 0, G1-G6 PASS, G4 -16.0 LUFS, G5 z +5.2). Fixed during testing: ffmpeg swallowed piped review answers (only the interactive plan stage now reads stdin).
+- VERIFIED: `npm test` before and after: 56 files / 269 tests pass; `scripts:verify` passes (82 npm entries).
+- Tidy: 8 unreferenced Windows files moved with git mv to `legacy/windows/` (grabclip, mvlux, restart_chrome, start_chrome, voice_samples, voices*.ps1). `docs/SCRIPTS_MAP.md` generated by `scripts/scripts-map.py` (285 scripts by stage). Scripts themselves NOT moved: 89 compute ROOT from their own path and 109 reference each other by path, so a physical move needs a ROOT-resolution fix first (PLANNED).
+- AI lane real run (attended, garlic-crunch-burger-10): doctor, preflight and first-frames ran for real; render BLOCKED by the Still vision gate (shot 3 "crumbles not garlic"), the known false negative noted above in this file. Not bypassed. Needs a human decision (eye-check + --skip-vision-gate, or another scenario). Unattended AI-lane run NOT done.
+- Untracked `D:/Codex-Shorts-render-scratch` (empty scratch) left alone.
+
+## Handover update 2026-11-29 — PR prep (Claude)
+- Git: branch `feat/motion-router-live-integration`, merged latest `origin/main` (52b1147, PR #45) cleanly before pushing; no force-push. Post-merge `npm test` 56 files / 269 tests pass; `node --test scripts/shorts.test.mjs` 7 pass; `scripts:verify` passes.
+- AI-lane real attempts through `npm run shorts` (attended): (1) garlic-crunch-burger-10 reached render, blocked by Still vision gate ("crumbles not garlic"); (2) ruby-gold-10 stopped at first-frames on the prompt-quality gate (score 70); (3) guided-20261119-163646-96d436 (prompt score 92) stopped at first-frames: vision gate rejected the golden-crust still twice ("light brown, not golden"). The orchestrator behaved correctly each time (stage failure stops the run, exit non-zero). No AI-lane render has completed via the runner yet; unattended AI-lane NOT tested.
+- Reading: the vision gate is strict on literal colour/ingredient wording; this is a pre-existing quality-gate behaviour, not a runner bug. Gates were not bypassed.
+- Scenario drafts modified by runs (left uncommitted on purpose): garlic-crunch-burger-10, guided-20261119-163646-96d436, rice-pancake-cartoon-voice-30.
+- NEXT (priority order):
+  1. Human eye-check the stills in storage/any-local/*/refs for the guided-20261119-163646-96d436 scenario; if fine, re-run with the vision gate skipped (add a deliberate `--skip-vision-gate` option to the runner's render stage) or reword the prompt ("golden-brown") and re-run attended, then unattended (cache reused).
+  2. G7 by ear on outputs/stock-kitchen-burger-v8.mp4 (assistant cannot listen).
+  3. Make scripts relocatable (ROOT resolved from a shared helper), then physically group scripts by stage with old-path shims (89 scripts derive ROOT, 109 cross-reference by path).
+  4. Update gate thresholds per the Free footage report (G4 -16..-13 LUFS, TP <= -1; G5 on isolated SFX).
+  5. Crumb: v10 (outro-only, 27-30 s) is an experiment; decide keep/drop; real fix is a 3D Crumb lit to match footage.
+  6. Trend-radar revision once vidIQ credits return (2026-12-09); stale scheduled tasks #108/#109; PR #42 scope question.
+
+## Handover update 2026-11-29 (later) — vision-gate diagnosis + by-stage view (Claude)
+- Stills diagnosis (guided-20261119-163646-96d436, pineapple pizza): the v1/v2 shot 1 still showed an already-baked pizza although shot 1 is the BEFORE-oven frame (`mustNotShow: Finished golden pizza`), so the gate was right, not nitpicking. Shots 1 and 2 looked nearly identical (story/continuity flaw in the prompt, not the model). Fix verified: v3 scenario (`...-v3.local-scenario.json`, auto-correction text stripped, shot 1 = raw unbaked pizza) -> shot 1 vision gate PASS.
+- Still open: shot 2 rejected twice on crust colour ("light tan, not golden-brown"). This is the strict-colour behaviour of the 4B vision model (qwen3-vl:4b). Not bypassed. Options: (a) weaken the shot-2 check to something less colour-fragile ("baked pizza with melted bubbly cheese"), (b) add an explicit `--skip-vision-gate` runner option after a human eye-check, (c) raise still quality (more steps). Recommended: (a), then re-run attended, then unattended (cache reused).
+- Runs through `npm run shorts` so far (AI lane): 5 real attempts, 0 completed renders; each stopped at a gate with a clear message and non-zero exit. Unattended AI lane still NOT tested.
+- Scripts organisation: physical move judged unsafe now (83 py ROOT via parents[1], 31 py + 52 mjs sibling imports, 80 npm scripts, TS/doc references). Instead `python3 scripts/scripts-map.py` now also regenerates `scripts/by-stage/NN-stage/` as SYMLINKS to the real scripts (tests excluded). Real files did not move; scripts still resolve their own ROOT. `scripts:verify` passes. To do a real move later: first add a shared root helper and move sibling modules together.
+- Not done: G7 by-ear check of stock-kitchen-burger-v8 (assistant cannot listen).
+
+## Quick fixes 2026-11-29 (Claude)
+- VERIFIED: added `scripts/test_fast_lane_size_lufs.py` (5 tests pass: plan, esc, --size rejection/acceptance, two-pass --lufs lands within 1.5 LU of -16). The older `scripts/test_fast_lane_build.py` was left untouched.
+- Shot-2 check softened in `...-v4.local-scenario.json` ("Baked pineapple pizza with melted bubbly cheese"): STILL rejected by the vision gate, this time "No pineapple visible on pizza". Same shot, 3 different rejection reasons across runs (light brown / light tan / no pineapple) => qwen3-vl:4b verdicts are unstable on near-identical stills; a prompt or check reword does not fix it. 6 real AI-lane attempts, 0 renders completed. Gates not bypassed.
+- RECOMMENDED NEXT: add an explicit, logged `--skip-vision-gate` pass-through to the runner's first-frames/render stages, used only after a human has looked at the contact sheet (outputs/qa/guided-stills-sheet.png style); or test a larger local vision model for the gate. Then run attended and unattended once.
