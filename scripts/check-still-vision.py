@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 MODEL = 'qwen3-vl:4b'
-PROMPT_VERSION = 15
+PROMPT_VERSION = 16
 URL = 'http://127.0.0.1:11434/api/chat'
 # A still frame cannot show temperature, taste or smell. Such criteria (often copied from words like "warm cream")
 # would fail every honest image, so they are skipped and listed in the report. Lighting and colour words
@@ -24,6 +24,11 @@ NON_VISUAL = re.compile(
     r'\b(?:warm|warmth|hot|cold|chilled|taste\w*|delicious|smell\w*|aroma\w*|fragran\w*)\b'
     r'(?!\s+(?:window\s+|golden\s+|ambient\s+)?(?:light|lighting|tone|tones|color|colour|colors|colours|glow|palette|hue|hues|white|orange|amber|pink|red))',
     re.I)
+
+# Judgements a 4B vision model cannot make reliably from one still (lion test produced "Is the audience's reaction
+# believable?", "Does the pixelation look convincing?"). Skipped like non-visual criteria and listed in the report.
+SUBJECTIVE = re.compile(r'\b(?:believabl\w*|convincing\w*|realistic\w*|diverse|beautiful\w*|appeti[sz]ing|appealing|'
+                        r'luxur\w*|high[- ]resolution|cgi|quality|fresh\w*|stunning|natural[- ]looking|looks? (?:good|right|real))\b', re.I)
 
 UNCERTAIN_REASON = re.compile(
     r'\b(?:appears?\s+to\s+be|seems?\s+to\s+be|possibly|maybe|perhaps|could\s+be|might\s+be|'
@@ -82,8 +87,9 @@ def review(image, prompt, must_show=(), must_not_show=(), model=MODEL, cache_dir
     if not any(kind != 'forbidden' for kind, _ in checks):
         checks.insert(0, ('required', first_clause))
     # Skip criteria a still cannot answer, but never skip them all: keep the original list if nothing else remains.
-    skipped = [item for _, item in checks if NON_VISUAL.search(item)]
-    kept = [(kind, item) for kind, item in checks if not NON_VISUAL.search(item)]
+    unjudgeable = lambda item: NON_VISUAL.search(item) or SUBJECTIVE.search(item)
+    skipped = [item for _, item in checks if unjudgeable(item)]
+    kept = [(kind, item) for kind, item in checks if not unjudgeable(item)]
     if kept:
         checks = kept
     else:

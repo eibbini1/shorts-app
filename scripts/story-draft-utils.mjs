@@ -31,7 +31,10 @@ export function repairSceneState(sceneState, motionPrompt, hasAction, previousAf
     if (sentence && hasAction(sentence)) { sceneState.action = sentence.slice(0, 300); changed = true; }
   }
   if (norm(sceneState.before) === norm(sceneState.after) && hasAction(sceneState.action)) {
-    sceneState.after = `After this movement: ${sceneState.action}`.slice(0, 300);
+    // Written as the resulting picture: this text becomes the next shot's first-frame prompt, where the old
+    // "After this movement: ..." label reached FLUX verbatim (2026-11-29).
+    const action = String(sceneState.action).trim().replace(/[.!?]+$/, '');
+    sceneState.after = `${action}, now at the end of the movement.`.slice(0, 300);
     changed = true;
   }
   return changed;
@@ -106,10 +109,19 @@ export function stripIdentityLock(value) {
 
 /** Motion prompts get no identity wrapper. Lightricks' image-to-video rules: the first frame already fixes the
  * look; "Don't reiterate established visual details. Inaccurate descriptions may cause scene cuts." */
+// True when at least 70% of the action's content words already appear in the motion text (the model paraphrased it).
+function mostlyContained(action, text) {
+  const words = (value) => new Set((String(value).toLowerCase().match(/[a-z]{4,}/g) || []));
+  const need = words(action);
+  if (!need.size) return true;
+  const have = words(text);
+  return [...need].filter((word) => have.has(word)).length / need.size >= 0.7;
+}
+
 export function applyMotionContinuity(prompt, requiredAction = '') {
   const action = stripIdentityLock(requiredAction);
   let content = stripIdentityLock(prompt);
-  if (action && !content.includes(action)) content = action + ' ' + content;
+  if (action && !content.includes(action) && !mostlyContained(action, content)) content = action + ' ' + content;
   if (!content.trim()) throw new Error('The shot has no motion content after removing repeated identity instructions.');
   return clipLine(content, 1000);
 }

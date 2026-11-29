@@ -78,11 +78,22 @@ function actionCovered(action, clause, motion) {
 // "A small paper boat." + "and drops into a drain" once became "A small paper boat. and drops into a drain".
 const cleanSubject = (subject) => String(subject || '').trim().replace(/[.!?,;:]+$/, '');
 
+// A clause that starts with its own subject ("a lion leaps ...") is not given the story protagonist in front
+// (lion test: "The audience, collectively experiencing the event a lion leaps ...", 2026-11-29).
+const OWN_SUBJECT = /^(?:a|an|the|one|two|three|some|several|his|her|their|its|my|your|this|that)\s+\S+/i;
+
 function subjectAction(clause, subject) {
   const action = clause.trim().replace(/[.!?]+$/, '').replace(/^(?:and|then|and then|but)\s+/i, '');
   const who = cleanSubject(subject);
-  return who && !action.toLowerCase().includes(who.toLowerCase()) ? `${who} ${action}` : action;
+  if (!who || OWN_SUBJECT.test(action) || action.toLowerCase().includes(who.toLowerCase())) return action;
+  return `${who} ${action}`;
 }
+
+// Templates read badly with a long protagonist phrase ("Keep The audience, collectively experiencing ...").
+const keepWho = (subject) => {
+  const who = cleanSubject(subject);
+  return !who || who.includes(',') || who.split(/\s+/).length > 6 ? 'the main subject' : who;
+};
 
 function firstFramePrompt(shot, subject, clause) {
   const state = String(shot.sceneState?.before || '').trim().replace(/[.!?]+$/, '');
@@ -128,7 +139,7 @@ export function preserveRequestedActions(shots, requestedText, subject = '') {
     if (!positions.length) {
       const target = Math.min(shots.length - 1, Math.floor(clauseIndex * shots.length / clauses.length));
       const action = subjectAction(clause, subject);
-      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${cleanSubject(subject) || 'the subject'} and any prop it uses visible; show the change caused by the action in one continuous take.`;
+      shots[target].motionPrompt = `${action}. ${sceneActionDetail(shots[target])}${sceneTransition(shots[target])}Keep ${keepWho(subject)} and any prop it uses visible; show the change caused by the action in one continuous take.`;
       shots[target].imagePrompt = firstFramePrompt(shots[target], subject, clause);
       inserted.push({ clause, shot: target + 1 });
       const refreshed = actionTokens(shots[target].motionPrompt);
@@ -150,7 +161,7 @@ export function preserveOpeningHook(shots, hookText, subject = '') {
   const missing = [...new Set(actionTokens(hook))].filter((action) => !actionCovered(action, hook, shots[0].motionPrompt));
   if (!missing.length && !GENERIC_SUBJECT.test(shots[0].motionPrompt)) return { status: 'verified' };
   const action = subjectAction(hook, subject);
-  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${cleanSubject(subject) || 'the subject'} and any prop it uses visible through the action in one continuous take.`;
+  shots[0].motionPrompt = `${action}. ${sceneActionDetail(shots[0])}${sceneTransition(shots[0])}Keep ${keepWho(subject)} and any prop it uses visible through the action in one continuous take.`;
   shots[0].imagePrompt = firstFramePrompt(shots[0], subject, hook);
   if (!missing.every((action) => actionTokens(shots[0].motionPrompt).includes(action))) {
     throw new Error(`Could not preserve the opening hook in shot 1: ${hook}`);

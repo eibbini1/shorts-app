@@ -167,3 +167,10 @@ test('repair validates the changed state after reconciling the previous shot', (
   assert.notEqual(state.after, state.before);
   assert.match(state.after, /dusts the truffle with cocoa/);
 });
+
+test('motion continuity does not prepend an action the model already paraphrased (lion draft, 2026-11-29)', () => {
+  const action = 'The lion leaps, its front paws extend forward, while its back legs propel it outwards.';
+  const motion = 'As the lion leaps, its front paws extend forward while its back legs propel it outwards. The camera pushes in.';
+  assert.equal(applyMotionContinuity(motion, action), motion);
+  assert.ok(applyMotionContinuity('The camera pushes in.', action).startsWith(action));
+});

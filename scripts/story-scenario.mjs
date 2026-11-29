@@ -1,6 +1,6 @@
 // Build an exact, reviewable story arc with local Ollama before any media rendering.
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {execFile} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {parseArgs} from 'node:util';
 import {z} from 'zod';
@@ -101,6 +101,51 @@ function schemaRetryHint(error){
     return `${field||'root'}:${issue.code}${limit}`;
   }).join(', ');
 }
+// Keep local Gemma loaded for the whole draft: one scripts/gemma_worker.py process instead of reloading 7.5 GB per
+// call (mlx_lm.server fails every request in this runtime). SHORTS_GEMMA_WORKER=0 restores one process per call;
+// any worker failure falls back to it for the rest of the draft.
+let gemmaWorker=null, gemmaWorkerFailed=process.env.SHORTS_GEMMA_WORKER==='0';
+function startGemmaWorker(){
+  const child=spawn('storage/tools/ltx-2-mlx/.venv/bin/python',['scripts/gemma_worker.py',gemmaPath],{stdio:['pipe','pipe','ignore']});
+  child.unref(); child.stdout.unref?.(); child.stdin.unref?.(); // never keep the draft process alive after it finishes
+  const stop=()=>{try{child.kill('SIGTERM');}catch{}};
+  process.once('exit',stop);
+  let buffer='', waiting=[];
+  child.stdout.on('data',chunk=>{
+    buffer+=chunk;
+    let index;
+    while((index=buffer.indexOf('\n'))>=0){
+      const line=buffer.slice(0,index); buffer=buffer.slice(index+1);
+      const next=waiting.shift(); if(next) next(line);
+    }
+  });
+  child.on('exit',()=>{ for(const next of waiting.splice(0)) next(null); });
+  const read=(ms)=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{waiting=waiting.filter(item=>item!==done);reject(new Error(`no reply in ${ms/1000} s`));},ms);
+    const done=line=>{clearTimeout(timer); line===null?reject(new Error('worker exited')):resolve(JSON.parse(line));};
+    waiting.push(done);
+  });
+  return {child, stop, read, ready:read(240000)};
+}
+async function gemmaGenerate(instruction,user,maxTokens,temp){
+  if(!gemmaWorkerFailed){
+    try{
+      gemmaWorker??=startGemmaWorker();
+      await gemmaWorker.ready;
+      gemmaWorker.child.stdin.write(JSON.stringify({system:instruction,user,max_tokens:Number(maxTokens),temp:Number(temp)})+'\n');
+      const reply=await gemmaWorker.read(600000);
+      if(typeof reply.text==='string') return reply.text;
+      throw new Error(reply.error||'no text');
+    }catch(error){
+      console.error(`Persistent Gemma worker unavailable (${error.message}); using one process per call.`);
+      gemmaWorkerFailed=true; gemmaWorker?.stop(); gemmaWorker=null;
+    }
+  }
+  const {stdout}=await execFileAsync('storage/tools/ltx-2-mlx/.venv/bin/mlx_lm.generate',[
+    '--model',gemmaPath,'--system-prompt',instruction,'--prompt',user,'--max-tokens',String(maxTokens),'--temp',String(temp),'--verbose','false'],
+    {timeout:600000,maxBuffer:8*1024*1024});
+  return stdout;
+}
 async function ask(schema,system,payload,{attempts=2,batch=false}={}){
   let last;
   const groundedPayload=learningEvidence?{...payload,localLearningEvidence:learningEvidence}:payload;
@@ -114,11 +159,7 @@ async function ask(schema,system,payload,{attempts=2,batch=false}={}){
           'Return one JSON object with exactly these keys: ideas (array of five objects, each with title and angle strings), title, hook, payoff, protagonist, setting, goal, obstacle, turn, visualBible (all strings). Keep each string under 250 characters. You may also include hookPatternId and hookText when a listed pattern fits.':
           'Return one JSON object with exactly these keys: narration, imagePrompt, motionPrompt, sound (strings); sceneState (object with before, action, after strings); visualChecks (object with mustShow, mustNotShow, questions string arrays, each with at most five concise items and preferably one to three).';
         const instruction=`${system}${evidenceRule}${retryRule} ${shape} Output only the answer JSON object, not a JSON schema, example, Markdown fence or explanation.`;
-        const {stdout}=await execFileAsync('storage/tools/ltx-2-mlx/.venv/bin/mlx_lm.generate',[
-          '--model',gemmaPath,'--system-prompt',instruction,'--prompt',JSON.stringify(groundedPayload),
-          '--max-tokens',batch?'5600':schema===outlineSchema?'1200':'1800','--temp',schema===outlineSchema?'0.35':'0.2','--verbose','false'],
-          {timeout:600000,maxBuffer:8*1024*1024});
-        raw=stdout;
+        raw=await gemmaGenerate(instruction,JSON.stringify(groundedPayload),batch?5600:schema===outlineSchema?1200:1800,schema===outlineSchema?0.35:0.2);
       }else{
         const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(240000),body:JSON.stringify({model,stream:false,think:false,format:z.toJSONSchema(schema),options:{temperature:schema===outlineSchema?0.45:0.2,num_predict:batch?5600:3000,num_ctx:batch?12288:8192},messages:[{role:'system',content:system+evidenceRule+retryRule},{role:'user',content:JSON.stringify(groundedPayload)}]})});
         if(!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
@@ -283,8 +324,10 @@ function fallbackNarration(beat){
   if(label==='heat') return `Heat transforms ${protagonist} in the pan.`;
   if(label==='build') return `The dish comes together, one layer at a time.`;
   if(label==='finish') return `One final touch completes the dish.`;
-  if(label.includes('closing')) return `The requested result holds in one final image.`;
-  if(label.includes('payoff')) return `At last, the requested result is complete.`;
+  // Placeholder text once reached a finished video ("The requested result holds in one final image."); use the planned ending.
+  const ending=firstClause(outline.payoff,12).replace(/[.!?]+$/,'');
+  if(label.includes('closing')) return ending?`${ending}.`:`The final image shows the result.`;
+  if(label.includes('payoff')) return ending?`At last, ${ending.charAt(0).toLowerCase()+ending.slice(1)}.`:`At last, the result is complete.`;
   if(label==='final approach') return `The destination is finally close.`;
   if(label==='progress') return `The new path begins to work.`;
   if(label==='start new plan') return `${protagonist} takes the safer way forward.`;
@@ -357,11 +400,23 @@ for(let i=0;i<count;i++){
     if(attempt===2){
       if(issues.includes('subject')) throw new Error(`Beat ${i+1} changed the requested subject. No scenario was saved or rendered.`);
       if(issues.includes('narration')){
+        // Trim the model's own line first; the generic fallback is the last resort (2026-11-29: every lion beat lost
+        // its narration to a placeholder because the model's line was a few words too long).
+        const narrationOk=value=>{const n=value.split(/\s+/).length;return n>=minWords&&n<=maxWords&&!fragmentEnd.test(value)&&!seenNarration.some(other=>similar(other,value,0.85));};
+        const trimmed=shortenNarration(shot.narration,beat.seconds);
+        const reason=seenNarration.some(value=>similar(value,shot.narration,0.85))?'repeats an earlier line':words>maxWords?`${words} words, limit ${maxWords}`:words<minWords?`${words} words, minimum ${minWords}`:'ends mid-phrase';
+        if(narrationOk(trimmed)){
+          shot.narration=trimmed;
+          console.log(`Trimmed the model's narration in beat ${i+1} (${reason})`);
+          issues=issues.filter(issue=>issue!=='narration');
+        }
+      }
+      if(issues.includes('narration')){
         shot.narration=shortenNarration(fallbackNarration(beat),beat.seconds);
         const repairedWords=shot.narration.split(/\s+/).length;
         if(repairedWords<minWords||repairedWords>maxWords||fragmentEnd.test(shot.narration)||seenNarration.some(value=>similar(value,shot.narration,0.85)))
           throw new Error(`Beat ${i+1} narration could not be repaired to a unique ${minWords}-${maxWords}-word line. No scenario was saved or rendered.`);
-        console.log(`Repairing narration in beat ${i+1} with a concise story-safe line`);
+        console.log(`Repairing narration in beat ${i+1} with a concise story-safe line (model line rejected)`);
         issues=issues.filter(issue=>issue!=='narration');
         fallbackCount++;
       }

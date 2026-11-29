@@ -13,7 +13,7 @@ import json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import still_lessons
-from look_profiles import default_studio_for, is_food_scenario, min_prompt_score_for
+from look_profiles import LOOKS, default_studio_for, is_food_text, min_prompt_score_for, scenario_look
 
 NEG = re.compile(r"\b(no|not|without|never)\s+(faces?|text|logos?|people|labels?|watermarks?)\b", re.I)
 ANY_NEG = re.compile(r"(?:^|[.,;:]\s*)(?:no|not|without|never|avoid)\b", re.I)
@@ -165,6 +165,18 @@ def story_score(plan, style, mode="voiced", food=True):
         c -= 10; notes.append('[H] shot 1 does not show the finished dish: open on the payoff as the hook')
     if len(shots) < 4 and sum(s['seconds'] for s in shots) >= 12:
         c -= 8; notes.append('[H] fewer than 4 shots in 12+ s: cuts every ~3 s hold attention better than 5 s shots')
+    # Each shot must move the story on: a 4B planner once put the whole lion story in shot 1 and repeated the
+    # dissolve in shots 2 and 3, which the per-shot scores could not see (2026-11-29).
+    def motion_words(t):
+        return {w for w in re.findall(r"[a-z]{5,}", t.lower()) if w not in STOP}
+    repeats = []
+    for i in range(len(shots)):
+        for j in range(i + 1, len(shots)):
+            a, b = motion_words(shots[i]['motionPrompt']), motion_words(shots[j]['motionPrompt'])
+            if a and b and len(a & b) / len(a | b) > 0.35:  # lion: collapsed plan 0.44, good plan <= 0.15
+                repeats.append(f'{i + 1}-{j + 1}')
+    if repeats:
+        c -= 12 * len(repeats); notes.append(f"[H] shots {', '.join(repeats)} repeat the same action; each shot needs its own new physical change")
     ends = [w for w in re.findall(r"[a-z]{4,}", narr[-1].lower())]
     # [R] = learned from the owner's reference Shorts (FnQTdwVznEs fixed-view build; zkfsqqcFN08 fast top-down assembly)
     avg = sum(s['seconds'] for s in shots) / len(shots)
@@ -198,7 +210,10 @@ def lint(path):
     title = plan.get('title', Path(path).stem)
     subj = [w for w in re.findall(r"[a-z]{3,}", title.lower()) if w not in ('and', 'the', 'with')]
     rows, total = [], []
-    food = is_food_scenario(d)  # food-film [R]/[H] rules do not apply to night, cartoon or custom stories
+    # Food-film [R]/[H] rules apply to food looks; without a look, only when the topic itself is food
+    # (a lion scene mentioning one drink is not a food film).
+    look = scenario_look(d)
+    food = bool(LOOKS[look]['foodDomain']) if look and look != 'custom' else is_food_text(d.get('topic', ''))
     for i, s in enumerate(plan['shots'], 1):
         ic, inotes = score_image(s['imagePrompt'], subj, food)
         mc, mnotes = score_motion(s['motionPrompt'], s['seconds'], s.get('imagePrompt', ''), food)

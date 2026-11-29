@@ -90,5 +90,34 @@ class RepairLine(unittest.TestCase):
         self.assertIn('clearly showing a garlic crust', twice)
 
 
+
+
+class LionFindings(unittest.TestCase):
+    def test_refine_image_drops_sound_sentences(self):
+        refine = load('refine_prompts', 'refine-prompts.py')
+        out = refine.refine_image('A lion is pixelating in a cinema aisle under blue screen light from the left. '
+                                  'The digitized crackling sound is prominent. 85mm lens.', {})
+        self.assertNotIn('sound', out.lower())
+        self.assertIn('pixelating', out)
+
+    def test_vision_gate_skips_subjective_checks(self):
+        vision = load('check_still_vision', 'check-still-vision.py')
+        for text in ("Is the audience's reaction believable?", 'Does the pixelation effect look convincing?',
+                     'Is the lion realistic?'):
+            self.assertTrue(vision.SUBJECTIVE.search(text), text)
+        self.assertIsNone(vision.SUBJECTIVE.search('Is the lion standing in the aisle?'))
+
+
+
+
+class StoryRepeat(unittest.TestCase):
+    def test_repeated_action_across_shots_is_flagged(self):
+        same = 'The lion dissolves into digital static while the headset glitches and the crowd ducks. The camera holds still.'
+        plan = {'payoff': 'x', 'shots': [{'narration': 'Why?', 'imagePrompt': 'a', 'motionPrompt': same, 'seconds': 3},
+                                         {'narration': 'Then', 'imagePrompt': 'b', 'motionPrompt': same, 'seconds': 3}]}
+        _, found = lint.story_score(plan, '', 'voiced', food=False)
+        self.assertTrue(any('repeat the same action' in n for n in found))
+
+
 if __name__ == '__main__':
     unittest.main()

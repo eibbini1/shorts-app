@@ -163,3 +163,11 @@ test('hook insertion does not glue a punctuated subject to a leading "and"', () 
   assert.doesNotMatch(shots[0].motionPrompt, /\.\s+and\b|boat\.\s+and/);
   assert.match(shots[0].motionPrompt, /^A small paper boat drops into a storm drain\./);
 });
+
+test('a hook with its own subject keeps it; long protagonists use "the main subject" (lion test)', () => {
+  const shots = [{ imagePrompt: 'A cinema.', motionPrompt: 'People sit.', sceneState: { before: 'A dark cinema.', action: 'Nothing.', after: 'A lion in the aisle.' } }];
+  preserveOpeningHook(shots, 'a lion leaps out of a VR cinema screen into the audience', 'The audience, collectively experiencing the event');
+  assert.match(shots[0].motionPrompt, /^a lion leaps out of a VR cinema screen into the audience\./);
+  assert.doesNotMatch(shots[0].motionPrompt, /collectively experiencing/);
+  assert.match(shots[0].motionPrompt, /Keep the main subject and any prop/);
+});

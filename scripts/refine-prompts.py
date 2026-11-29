@@ -65,11 +65,14 @@ def bounded_prompt(text, limit=1000):
     return result
 
 CORRECTION_MARK = '\n\nAutomatic frame correction'
+SOUND_SENTENCE = re.compile(r'\b(sound|sounds|audible|noise|noises|silence|silent|heard|hearing|crackling sound|whisper\w*)\b', re.I)
 
 
 def refine_image(prompt, studio, requested_set=None, start_state=None):
     # Earlier automatic vision corrections are dropped: the planned prompt is refined, not the patch text.
     text = strip_negations(str(prompt).split(CORRECTION_MARK, 1)[0])
+    # A still cannot contain sound: drop sentences about what is heard (lion test, 2026-11-29).
+    text = ' '.join(x for x in sentences(text) if not SOUND_SENTENCE.search(x)) or text
     if start_state and not matches_start_state(text, start_state):
         state = start_state.rstrip('.!?')
         text = f'First frame: {state}.'
@@ -115,7 +118,7 @@ def refine_motion(prompt, studio):
     if not lint.CAMERA.search(current()) and not re.search(r'\bcamera\b', current(), re.I):
         # Lightricks: do not invent camera motion. The studio's own camera move counts as requested;
         # without one, say the camera holds still rather than leaving it unspecified.
-        extra.append((studio.get('cameraMove') or 'The camera holds still in a close view of the food').rstrip('.') + '.')
+        extra.append((studio.get('cameraMove') or 'The camera holds still').rstrip('.') + '.')
     if not lint.SEQUENCE.search(current()):
         extra.append('Then the movement settles into its visible end state.')
     if not re.search(r'continuous (?:take|motion)|one take', current(), re.I):
